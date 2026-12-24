@@ -5,7 +5,6 @@ use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\DatabaseController;
 use App\Http\Controllers\DiagramController;
 use App\Http\Controllers\ExcelController;
-use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TambahDataController;
@@ -27,7 +26,7 @@ Route::middleware(['isLogin'])->group(function () {
     Route::post('/lembur/minta', [OvertimeController::class, 'store'])->name('overtime.store');
 
     Route::middleware(['jamAkses'])->group(function () {
-        Route::get('/', [HomeController::class, 'index']);
+        Route::redirect('/', '/database');
 
         Route::get('/database', [DatabaseController::class, 'index'])->name('database');
         Route::get('/database/trash', [DatabaseController::class, 'trash'])->name('database.trash')->middleware('can:delete-data');
