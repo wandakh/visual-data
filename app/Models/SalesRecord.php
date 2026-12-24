@@ -27,6 +27,14 @@ class SalesRecord extends Model
         'lainnya' => 'Lainnya',
     ];
 
+    public const SENSITIVE_FINANCIAL_COLUMNS = [
+        'HPP',
+        'TOTAL_HPP_INPPN',
+        'TOTAL_HPP_EXPPN',
+        'Margin_INPPN',
+        'Margin_EXPPN',
+    ];
+
     protected $fillable = [
         'Tanggal', 'ORG_CODE', 'NAMA_CUSTOMER', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL',
         'TRX', 'TYPE_MITRA', 'AMMOUNT_FIX', 'PRODUK_FIX', 'BUCKET_NAME', 'Type_Produk',
@@ -35,14 +43,21 @@ class SalesRecord extends Model
     ];
 
     /**
-     * Karyawan cuma boleh lihat data ORG_CODE-nya sendiri. Admin (scopedOrgCode
-     * balikin null) gak kefilter sama sekali — akses global.
+     * Karyawan cuma boleh lihat data ORG_CODE-nya sendiri (fail-closed: kalau
+     * non-admin belum punya org_code, hasilnya 0 baris, bukan semua cabang).
+     * Admin gak kefilter sama sekali — akses global.
      */
     public function scopeForUser($query, User $user)
     {
-        $orgCode = $user->scopedOrgCode();
+        if ($user->isAdmin()) {
+            return $query;
+        }
 
-        return $orgCode ? $query->where('ORG_CODE', $orgCode) : $query;
+        if (blank($user->org_code)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where('ORG_CODE', $user->org_code);
     }
 
     /**
@@ -81,10 +96,10 @@ class SalesRecord extends Model
 
     /**
      * Kolom yang dropdown pilihannya diambil dari nilai unik yang sudah ada.
-     * Kalau $orgCode diisi (Karyawan), pilihannya dipersempit cuma dari data
-     * cabang itu aja.
+     * Otomatis di-scope ke ORG_CODE user (fail-closed) dan menyembunyikan
+     * kolom HPP & Margin untuk user tanpa permission view-margin.
      */
-    public static function dropdownOptions(?string $orgCode = null): array
+    public static function dropdownOptions(User $user): array
     {
         $columns = [
             'ORG_CODE', 'NAMA_CUSTOMER', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL', 'TRX',
@@ -93,10 +108,14 @@ class SalesRecord extends Model
             'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
         ];
 
+        if (!$user->can('view-margin')) {
+            $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
+        }
+
         $options = [];
         foreach ($columns as $column) {
             $options[$column] = static::query()
-                ->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode))
+                ->forUser($user)
                 ->select($column)->distinct()->pluck($column, $column);
         }
 
@@ -108,7 +127,7 @@ class SalesRecord extends Model
      * tertentu — soalnya tiap perusahaan biasanya punya kode/pola isian
      * sendiri (ORG_CODE, KODE_PRODUK, dst beda-beda per customer).
      */
-    public static function dropdownOptionsForCustomer(string $customerName, ?string $orgCode = null): array
+    public static function dropdownOptionsForCustomer(string $customerName, User $user): array
     {
         $columns = [
             'ORG_CODE', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL', 'TRX',
@@ -117,11 +136,15 @@ class SalesRecord extends Model
             'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
         ];
 
+        if (!$user->can('view-margin')) {
+            $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
+        }
+
         $options = [];
         foreach ($columns as $column) {
             $options[$column] = static::query()
+                ->forUser($user)
                 ->where('NAMA_CUSTOMER', $customerName)
-                ->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode))
                 ->select($column)->distinct()->pluck($column)->values();
         }
 

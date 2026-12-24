@@ -42,13 +42,39 @@ class User extends Authenticatable
         ];
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
     /**
      * Karyawan cuma boleh lihat/kelola data ORG_CODE miliknya sendiri.
      * Admin gak kena batasan ini (return null = gak ada filter/global).
      */
     public function scopedOrgCode(): ?string
     {
-        return $this->hasRole('admin') ? null : $this->org_code;
+        if ($this->isAdmin()) {
+            return null;
+        }
+
+        return filled($this->org_code) ? $this->org_code : null;
+    }
+
+    /**
+     * Fail-closed check: admin selalu valid, non-admin wajib punya org_code.
+     */
+    public function hasValidOrgScope(): bool
+    {
+        return $this->isAdmin() || filled($this->org_code);
+    }
+
+    public function canAccessRecord(SalesRecord $record): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return filled($this->org_code) && $record->ORG_CODE === $this->org_code;
     }
 
     /**

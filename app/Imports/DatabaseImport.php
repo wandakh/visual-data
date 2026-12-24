@@ -37,12 +37,14 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
     public ?string $tanggalTerakhir = null;
 
     /**
-     * Kalau diisi (Karyawan yang import), baris yang ORG_CODE-nya BEDA dari
-     * ini bakal ditolak otomatis — Karyawan gak boleh nyelundupin data ke
-     * cabang lain lewat import.
+     * Kalau $enforceOrgScope aktif (Karyawan yang import), baris yang ORG_CODE-nya
+     * BEDA dari $orgCodeWajib (atau $orgCodeWajib kosong — fail-closed) bakal
+     * ditolak otomatis, supaya Karyawan gak bisa nyelundupin data ke cabang lain.
      */
-    public function __construct(private readonly ?string $orgCodeWajib = null)
-    {
+    public function __construct(
+        private readonly ?string $orgCodeWajib = null,
+        private readonly bool $enforceOrgScope = false,
+    ) {
     }
 
     private const ALIAS = [
@@ -85,7 +87,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
 
         $orgCodeBaris = $this->cari($row, self::ALIAS['ORG_CODE']);
 
-        if ($this->orgCodeWajib && $orgCodeBaris !== $this->orgCodeWajib) {
+        if ($this->enforceOrgScope && (blank($this->orgCodeWajib) || $orgCodeBaris !== $this->orgCodeWajib)) {
             $this->ditolakOrgCode++;
 
             return null;

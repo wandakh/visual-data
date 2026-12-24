@@ -20,10 +20,16 @@ class ExcelController extends Controller
             'excel_file' => 'required|mimes:xlsx,xls,csv|max:102400',
         ]);
 
-        $orgCode = Auth::user()->scopedOrgCode();
+        $user = Auth::user();
+
+        if (!$user->hasValidOrgScope()) {
+            return redirect()->route('database')->with('error', 'Akun kamu belum memiliki cabang (ORG_CODE), tidak bisa mengimport data. Hubungi Admin.');
+        }
+
+        $orgCode = $user->scopedOrgCode();
 
         try {
-            $import = new DatabaseImport($orgCode);
+            $import = new DatabaseImport($orgCode, enforceOrgScope: !$user->isAdmin());
             Excel::import($import, $request->file('excel_file'));
 
             if ($import->imported === 0) {
@@ -57,7 +63,7 @@ class ExcelController extends Controller
     public function export(Request $request)
     {
         $exportType = $request->export_type;
-        $orgCode = Auth::user()->scopedOrgCode();
+        $user = Auth::user();
 
         $filters = [
             'start_date' => $request->input('start_date'),
@@ -67,21 +73,23 @@ class ExcelController extends Controller
             'show_all' => $request->boolean('show_all'),
         ];
 
-        $query = SalesRecord::query()->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode));
+        $query = SalesRecord::forUser($user);
         $data = SalesRecord::applyFilters($query, $filters, useCreatedAtDefault: true)->get();
 
         if ($data->isEmpty()) {
             return redirect()->back()->with('error', 'Gagal melakukan ekspor: data tidak ditemukan (sesuai filter yang lagi aktif)');
         }
 
+        $includeSensitive = $user->can('view-margin');
+
         try {
             if ($exportType === 'summary') {
                 $filename = 'summary_' . date('Y-m-d') . '.xlsx';
-                $export = new DatabaseSummaryExport($data);
+                $export = new DatabaseSummaryExport($data, $includeSensitive);
             } else {
                 $customerName = str_replace(' ', '_', strtolower($data->first()->NAMA_CUSTOMER));
                 $filename = $customerName . '_' . $exportType . '_' . date('Y-m-d') . '.xlsx';
-                $export = new DatabaseExport($data);
+                $export = new DatabaseExport($data, $includeSensitive);
             }
 
             $keterangan = $filters['customer_name']

@@ -13,8 +13,10 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
  */
 class DatabaseSummaryExport implements FromCollection, WithHeadings
 {
-    public function __construct(protected Collection $data)
-    {
+    public function __construct(
+        protected Collection $data,
+        protected bool $includeSensitive = false,
+    ) {
     }
 
     public function collection(): Collection
@@ -22,23 +24,33 @@ class DatabaseSummaryExport implements FromCollection, WithHeadings
         return $this->data
             ->groupBy('NAMA_CUSTOMER')
             ->map(function (Collection $rows, string $customer) {
-                return [
+                $summary = [
                     'NAMA_CUSTOMER' => $customer,
                     'JUMLAH_TRANSAKSI' => $rows->count(),
                     'TOTAL_AMMOUNT' => $rows->sum(fn ($r) => (float) $r->AMMOUNT),
                     'TOTAL_HARGA_JUAL' => $rows->sum(fn ($r) => (float) $r->HARGA_JUAL),
-                    'TOTAL_MARGIN_INPPN' => $rows->sum(fn ($r) => (float) $r->Margin_INPPN),
-                    'TOTAL_MARGIN_EXPPN' => $rows->sum(fn ($r) => (float) $r->Margin_EXPPN),
                 ];
+
+                if ($this->includeSensitive) {
+                    $summary['TOTAL_MARGIN_INPPN'] = $rows->sum(fn ($r) => (float) $r->Margin_INPPN);
+                    $summary['TOTAL_MARGIN_EXPPN'] = $rows->sum(fn ($r) => (float) $r->Margin_EXPPN);
+                }
+
+                return $summary;
             })
             ->values();
     }
 
     public function headings(): array
     {
-        return [
-            'Nama Customer', 'Jumlah Transaksi', 'Total Amount',
-            'Total Harga Jual', 'Total Margin In PPN', 'Total Margin Ex PPN',
+        $headings = [
+            'Nama Customer', 'Jumlah Transaksi', 'Total Amount', 'Total Harga Jual',
         ];
+
+        if ($this->includeSensitive) {
+            array_push($headings, 'Total Margin In PPN', 'Total Margin Ex PPN');
+        }
+
+        return $headings;
     }
 }

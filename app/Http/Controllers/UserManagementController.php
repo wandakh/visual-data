@@ -72,10 +72,10 @@ class UserManagementController extends Controller
     public function updateOrgCode(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
-            'org_code' => 'nullable|string|max:255',
+            'org_code' => $user->isAdmin() ? 'nullable|string|max:255' : 'required|string|max:255',
         ]);
 
-        $user->update(['org_code' => $validated['org_code']]);
+        $user->update(['org_code' => $user->isAdmin() ? ($validated['org_code'] ?? null) : $validated['org_code']]);
 
         return redirect()->route('user-management.index')->with('success', "ORG_CODE {$user->name} berhasil diupdate");
     }

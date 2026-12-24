@@ -14,8 +14,10 @@ use Maatwebsite\Excel\Concerns\WithMapping;
  */
 class DatabaseExport implements FromCollection, WithHeadings, WithMapping
 {
-    public function __construct(protected Collection $data)
-    {
+    public function __construct(
+        protected Collection $data,
+        protected bool $includeSensitive = false,
+    ) {
     }
 
     public function collection(): Collection
@@ -25,23 +27,43 @@ class DatabaseExport implements FromCollection, WithHeadings, WithMapping
 
     public function headings(): array
     {
-        return [
+        $headings = [
             'Tanggal', 'ORG_CODE', 'NAMA_CUSTOMER', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL',
             'TRX', 'TYPE_MITRA', 'AMMOUNT_FIX', 'PRODUK_FIX', 'BUCKET_NAME', 'Type_Produk',
-            'TYPE_BISNIS', 'REV_INPPN', 'PAJAK', 'REV_EXPPN', 'HPP', 'TOTAL_HPP_INPPN',
-            'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
+            'TYPE_BISNIS', 'REV_INPPN', 'PAJAK', 'REV_EXPPN',
         ];
+
+        if ($this->includeSensitive) {
+            array_push($headings, 'HPP', 'TOTAL_HPP_INPPN', 'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN');
+        }
+
+        array_push($headings, 'Hari', 'Bulan', 'KET_PROD');
+
+        return $headings;
     }
 
     public function map($record): array
     {
-        return [
+        $row = [
             $record->Tanggal, $record->ORG_CODE, $record->NAMA_CUSTOMER, $record->KODE_PRODUK,
             $record->AMMOUNT, $record->HARGA_JUAL, $record->TRX, $record->TYPE_MITRA,
             $record->AMMOUNT_FIX, $record->PRODUK_FIX, $record->BUCKET_NAME, $record->Type_Produk,
             $record->TYPE_BISNIS, $record->REV_INPPN, $record->PAJAK, $record->REV_EXPPN,
-            $record->HPP, $record->TOTAL_HPP_INPPN, $record->TOTAL_HPP_EXPPN,
-            $record->Margin_INPPN, $record->Margin_EXPPN, $record->Hari, $record->Bulan, $record->KET_PROD,
         ];
+
+        if ($this->includeSensitive) {
+            array_push(
+                $row,
+                $record->HPP,
+                $record->TOTAL_HPP_INPPN,
+                $record->TOTAL_HPP_EXPPN,
+                $record->Margin_INPPN,
+                $record->Margin_EXPPN,
+            );
+        }
+
+        array_push($row, $record->Hari, $record->Bulan, $record->KET_PROD);
+
+        return $row;
     }
 }

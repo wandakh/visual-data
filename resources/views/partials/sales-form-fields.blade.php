@@ -23,6 +23,10 @@
         'Bulan' => 'Bulan',
         'KET_PROD' => 'Ket Produk',
     ];
+
+    if (!auth()->user()?->can('view-margin')) {
+        $fields = array_diff_key($fields, array_flip(\App\Models\SalesRecord::SENSITIVE_FINANCIAL_COLUMNS));
+    }
 @endphp
 
 <div

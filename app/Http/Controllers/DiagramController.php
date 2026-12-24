@@ -18,15 +18,14 @@ class DiagramController extends Controller
     public function diagram(Request $request): View
     {
         $user = auth()->user();
-        $isAdmin = $user->hasRole('admin');
-        $orgCode = $user->scopedOrgCode();
+        $isAdmin = $user->isAdmin();
 
         $tanggal = $request->input('tanggal');
         $bulan = $request->input('bulan');
         $tahun = $request->input('tahun');
         $namaPerusahaan = $request->input('nama_perusahaan');
 
-        $query = SalesRecord::query()->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode));
+        $query = SalesRecord::forUser($user);
 
         if ($tanggal) {
             $query->whereDate('Tanggal', $tanggal);
@@ -51,12 +50,14 @@ class DiagramController extends Controller
             ? $filtered->where('NAMA_CUSTOMER', $topCustomerName)->sortByDesc('Tanggal')->values()
             : collect();
 
-        $dropdown['NAMA_CUSTOMER'] = SalesRecord::query()
-            ->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode))
+        if (!$user->can('view-margin')) {
+            $topCustomerTransactions->each->makeHidden(SalesRecord::SENSITIVE_FINANCIAL_COLUMNS);
+        }
+
+        $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
             ->select('NAMA_CUSTOMER')->distinct()->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
 
-        $tahunTersedia = SalesRecord::query()
-            ->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode))
+        $tahunTersedia = SalesRecord::forUser($user)
             ->selectRaw('DISTINCT YEAR(Tanggal) as tahun')
             ->orderByDesc('tahun')
             ->pluck('tahun');
