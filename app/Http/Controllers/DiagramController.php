@@ -25,47 +25,85 @@ class DiagramController extends Controller
         $tahun = $request->input('tahun');
         $namaPerusahaan = $request->input('nama_perusahaan');
 
-        $query = SalesRecord::forUser($user);
+        $baseQuery = function () use ($user, $tanggal, $bulan, $tahun, $namaPerusahaan) {
+            $query = SalesRecord::forUser($user);
 
-        if ($tanggal) {
-            $query->whereDate('Tanggal', $tanggal);
-        }
-        if ($bulan) {
-            $query->whereMonth('Tanggal', $bulan);
-        }
-        if ($tahun) {
-            $query->whereYear('Tanggal', $tahun);
-        }
-        if ($namaPerusahaan) {
-            $query->where('NAMA_CUSTOMER', $namaPerusahaan);
+            if ($tanggal) {
+                $query->where('Tanggal', '>=', $tanggal)
+                    ->where('Tanggal', '<=', $tanggal . ' 23:59:59');
+            } elseif ($tahun && $bulan) {
+                $y = (int) $tahun;
+                $m = (int) $bulan;
+                $query->where('Tanggal', '>=', sprintf('%04d-%02d-01', $y, $m))
+                    ->where('Tanggal', '<=', sprintf('%04d-%02d-31 23:59:59', $y, $m));
+            } elseif ($tahun) {
+                $y = (int) $tahun;
+                $query->where('Tanggal', '>=', sprintf('%04d-01-01', $y))
+                    ->where('Tanggal', '<=', sprintf('%04d-12-31 23:59:59', $y));
+            } elseif ($bulan) {
+                $m = str_pad((string) (int) $bulan, 2, '0', STR_PAD_LEFT);
+                $query->whereRaw('SUBSTR(Tanggal, 6, 2) = ?', [$m]);
+            }
+
+            if ($namaPerusahaan) {
+                $query->where('NAMA_CUSTOMER', $namaPerusahaan);
+            }
+
+            return $query;
+        };
+
+        $hargaExpr = SalesRecord::numericSqlExpr('HARGA_JUAL');
+        $marginInExpr = SalesRecord::numericSqlExpr('Margin_INPPN');
+        $marginExExpr = SalesRecord::numericSqlExpr('Margin_EXPPN');
+
+        // Ringkasan "Transaksi Terbanyak" langsung via SQL (tidak memuat 200k+ baris ke RAM)
+        $topCustomerSelect = "NAMA_CUSTOMER, COUNT(*) as total_trx, COALESCE(SUM({$hargaExpr}), 0) as total_pendapatan";
+        if ($isAdmin) {
+            $topCustomerSelect .= ", COALESCE(SUM({$marginInExpr} + {$marginExExpr}), 0) as total_keuntungan";
         }
 
-        $filtered = $query->get();
+        $topCustomerRow = $baseQuery()
+            ->selectRaw($topCustomerSelect)
+            ->groupBy('NAMA_CUSTOMER')
+            ->orderByDesc('total_trx')
+            ->first();
 
-        // Ringkasan "Transaksi Terbanyak" (dipakai dua-duanya, admin & karyawan)
-        $customerCounts = $filtered->countBy('NAMA_CUSTOMER')->sortDesc();
-        $topCustomerName = $customerCounts->keys()->first();
-        $topCustomerCount = $customerCounts->first();
+        $topCustomerName = $topCustomerRow?->NAMA_CUSTOMER;
+        $topCustomerCount = (int) ($topCustomerRow?->total_trx ?? 0);
+        $topCustomerRevenue = (float) ($topCustomerRow?->total_pendapatan ?? 0);
+        $topCustomerProfit = $isAdmin ? (float) ($topCustomerRow?->total_keuntungan ?? 0) : null;
+
+        $detailColumns = ['id', 'Tanggal', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL', 'TRX', 'TYPE_MITRA'];
+        if ($user->can('view-margin')) {
+            array_push($detailColumns, 'Margin_INPPN', 'Margin_EXPPN');
+        }
+
         $topCustomerTransactions = $topCustomerName
-            ? $filtered->where('NAMA_CUSTOMER', $topCustomerName)->sortByDesc('Tanggal')->values()
-            : collect();
-
-        if (!$user->can('view-margin')) {
-            $topCustomerTransactions->each->makeHidden(SalesRecord::SENSITIVE_FINANCIAL_COLUMNS);
-        }
+            ? $baseQuery()
+                ->where('NAMA_CUSTOMER', $topCustomerName)
+                ->select($detailColumns)
+                ->orderByDesc('Tanggal')
+                ->paginate(25)
+                ->withQueryString()
+            : null;
 
         $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
-            ->select('NAMA_CUSTOMER')->distinct()->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
+            ->select('NAMA_CUSTOMER')->distinct()->orderBy('NAMA_CUSTOMER')->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
 
+        $yearExpr = SalesRecord::dateYearSqlExpr('Tanggal');
         $tahunTersedia = SalesRecord::forUser($user)
-            ->selectRaw('DISTINCT YEAR(Tanggal) as tahun')
+            ->selectRaw("DISTINCT {$yearExpr} as tahun")
+            ->whereRaw("LENGTH(Tanggal) >= 4")
             ->orderByDesc('tahun')
-            ->pluck('tahun');
+            ->pluck('tahun')
+            ->filter(fn ($y) => ctype_digit((string) $y))
+            ->values();
 
         $data = [
-            'customerCounts' => $customerCounts,
             'topCustomerName' => $topCustomerName,
             'topCustomerCount' => $topCustomerCount,
+            'topCustomerRevenue' => $topCustomerRevenue,
+            'topCustomerProfit' => $topCustomerProfit,
             'topCustomerTransactions' => $topCustomerTransactions,
             'dropdown' => $dropdown,
             'namaBulan' => self::NAMA_BULAN,
@@ -76,83 +114,107 @@ class DiagramController extends Controller
         ];
 
         if ($isAdmin) {
-            return view('sales.diagram', array_merge($data, $this->chartsAdmin($filtered)));
+            return view('sales.diagram', array_merge($data, $this->chartsAdmin($baseQuery)));
         }
 
-        return view('sales.diagram', array_merge($data, $this->chartsKaryawan($filtered)));
+        return view('sales.diagram', array_merge($data, $this->chartsKaryawan($baseQuery)));
     }
 
     /**
      * Admin: helicopter view — tren pendapatan vs keuntungan GLOBAL, ranking
      * antar cabang, top customer GLOBAL (lintas cabang), komposisi produk.
      */
-    private function chartsAdmin($filtered): array
+    private function chartsAdmin(\Closure $baseQuery): array
     {
-        $trenHarian = $filtered
-            ->groupBy(fn ($r) => Carbon::parse($r->Tanggal)->format('Y-m-d'))
-            ->map(fn ($rows) => [
-                'pendapatan' => round($rows->sum(fn ($r) => (float) $r->HARGA_JUAL)),
-                'keuntungan' => round($rows->sum(fn ($r) => (float) $r->Margin_INPPN + (float) $r->Margin_EXPPN)),
-            ])
-            ->sortKeys();
+        $dayExpr = SalesRecord::dateDaySqlExpr('Tanggal');
+        $hargaExpr = SalesRecord::numericSqlExpr('HARGA_JUAL');
+        $marginInExpr = SalesRecord::numericSqlExpr('Margin_INPPN');
+        $marginExExpr = SalesRecord::numericSqlExpr('Margin_EXPPN');
 
-        $topCabang = $filtered
+        $trenHarian = $baseQuery()
+            ->selectRaw("{$dayExpr} as hari, ROUND(COALESCE(SUM({$hargaExpr}), 0)) as pendapatan, ROUND(COALESCE(SUM({$marginInExpr} + {$marginExExpr}), 0)) as keuntungan")
+            ->groupByRaw($dayExpr)
+            ->orderBy('hari')
+            ->get()
+            ->mapWithKeys(fn ($row) => [
+                $row->hari => [
+                    'pendapatan' => (float) $row->pendapatan,
+                    'keuntungan' => (float) $row->keuntungan,
+                ],
+            ]);
+
+        $topCabang = $baseQuery()
+            ->selectRaw("ORG_CODE as org_code, COUNT(*) as jumlah_transaksi, ROUND(COALESCE(SUM({$hargaExpr}), 0)) as pendapatan")
             ->groupBy('ORG_CODE')
-            ->map(fn ($rows, $org) => [
-                'org_code' => $org,
-                'jumlah_transaksi' => $rows->count(),
-                'pendapatan' => round($rows->sum(fn ($r) => (float) $r->HARGA_JUAL)),
+            ->orderByDesc('jumlah_transaksi')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row) => [
+                'org_code' => $row->org_code,
+                'jumlah_transaksi' => (int) $row->jumlah_transaksi,
+                'pendapatan' => (float) $row->pendapatan,
             ])
-            ->sortByDesc('jumlah_transaksi')
-            ->take(10)
             ->values();
 
-        $topCustomerGlobal = $filtered
+        $topCustomerGlobal = $baseQuery()
+            ->selectRaw("NAMA_CUSTOMER as nama, ROUND(COALESCE(SUM({$hargaExpr}), 0)) as pendapatan")
             ->groupBy('NAMA_CUSTOMER')
-            ->map(fn ($rows, $nama) => [
-                'nama' => $nama,
-                'pendapatan' => round($rows->sum(fn ($r) => (float) $r->HARGA_JUAL)),
+            ->orderByDesc('pendapatan')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row) => [
+                'nama' => $row->nama,
+                'pendapatan' => (float) $row->pendapatan,
             ])
-            ->sortByDesc('pendapatan')
-            ->take(10)
             ->values();
 
-        $komposisiProduk = $filtered
-            ->groupBy(fn ($r) => $r->Type_Produk ?: 'Lainnya')
-            ->map->count()
-            ->sortDesc()
-            ->take(8);
+        $komposisiProduk = $baseQuery()
+            ->selectRaw("COALESCE(NULLIF(TRIM(Type_Produk), ''), 'Lainnya') as tipe, COUNT(*) as total")
+            ->groupByRaw("COALESCE(NULLIF(TRIM(Type_Produk), ''), 'Lainnya')")
+            ->orderByDesc('total')
+            ->limit(8)
+            ->pluck('total', 'tipe')
+            ->map(fn ($total) => (int) $total);
 
         return compact('trenHarian', 'topCabang', 'topCustomerGlobal', 'komposisiProduk');
     }
 
     /**
-     * Karyawan: fokus ke cabang sendiri. $filtered udah otomatis kefilter ke
-     * ORG_CODE mereka dari query utama, jadi gak perlu filter ulang di sini.
-     * Data margin/keuntungan SENGAJA gak dihitung/dikirim sama sekali.
+     * Karyawan: fokus ke cabang sendiri. $baseQuery udah otomatis kefilter ke
+     * ORG_CODE mereka lewat scopeForUser. Data margin/keuntungan SENGAJA gak
+     * dihitung/dikirim sama sekali.
      */
-    private function chartsKaryawan($filtered): array
+    private function chartsKaryawan(\Closure $baseQuery): array
     {
-        $trenTransaksiHarian = $filtered
-            ->groupBy(fn ($r) => Carbon::parse($r->Tanggal)->format('Y-m-d'))
-            ->map->count()
-            ->sortKeys();
+        $dayExpr = SalesRecord::dateDaySqlExpr('Tanggal');
+        $hargaExpr = SalesRecord::numericSqlExpr('HARGA_JUAL');
 
-        $topCustomerCabang = $filtered
+        $trenTransaksiHarian = $baseQuery()
+            ->selectRaw("{$dayExpr} as hari, COUNT(*) as total")
+            ->groupByRaw($dayExpr)
+            ->orderBy('hari')
+            ->pluck('total', 'hari')
+            ->map(fn ($total) => (int) $total);
+
+        $topCustomerCabang = $baseQuery()
+            ->selectRaw("NAMA_CUSTOMER as nama, ROUND(COALESCE(SUM({$hargaExpr}), 0)) as pendapatan")
             ->groupBy('NAMA_CUSTOMER')
-            ->map(fn ($rows, $nama) => [
-                'nama' => $nama,
-                'pendapatan' => round($rows->sum(fn ($r) => (float) $r->HARGA_JUAL)),
+            ->orderByDesc('pendapatan')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row) => [
+                'nama' => $row->nama,
+                'pendapatan' => (float) $row->pendapatan,
             ])
-            ->sortByDesc('pendapatan')
-            ->take(10)
             ->values();
 
-        $produkTerlarisCabang = $filtered
-            ->groupBy(fn ($r) => $r->Type_Produk ?: 'Lainnya')
-            ->map->count()
-            ->sortDesc()
-            ->take(8);
+        $produkTerlarisCabang = $baseQuery()
+            ->selectRaw("COALESCE(NULLIF(TRIM(Type_Produk), ''), 'Lainnya') as tipe, COUNT(*) as total")
+            ->groupByRaw("COALESCE(NULLIF(TRIM(Type_Produk), ''), 'Lainnya')")
+            ->orderByDesc('total')
+            ->limit(8)
+            ->pluck('total', 'tipe')
+            ->map(fn ($total) => (int) $total);
 
         return compact('trenTransaksiHarian', 'topCustomerCabang', 'produkTerlarisCabang');
     }

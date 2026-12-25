@@ -123,10 +123,21 @@ class SalesRecord extends Model
         return $query;
     }
 
+    protected static function booted(): void
+    {
+        $bustCache = static fn () => \Illuminate\Support\Facades\Cache::increment('sales_dropdown_version');
+
+        static::created($bustCache);
+        static::updated($bustCache);
+        static::deleted($bustCache);
+        static::restored($bustCache);
+    }
+
     /**
      * Kolom yang dropdown pilihannya diambil dari nilai unik yang sudah ada.
-     * Otomatis di-scope ke ORG_CODE user (fail-closed) dan menyembunyikan
-     * kolom HPP & Margin untuk user tanpa permission view-margin.
+     * Otomatis di-scope ke ORG_CODE user (fail-closed), menyembunyikan kolom
+     * HPP & Margin untuk user tanpa view-margin, dibatasi max 100 opsi per kolom,
+     * dan di-cache singkat (otomatis invalidasi saat data berubah).
      */
     public static function dropdownOptions(User $user): array
     {
@@ -137,24 +148,39 @@ class SalesRecord extends Model
             'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
         ];
 
-        if (!$user->can('view-margin')) {
+        $canViewMargin = $user->can('view-margin');
+        if (!$canViewMargin) {
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
-        $options = [];
-        foreach ($columns as $column) {
-            $options[$column] = static::query()
-                ->forUser($user)
-                ->select($column)->distinct()->pluck($column, $column);
+        if (!$user->hasValidOrgScope()) {
+            return array_fill_keys($columns, collect());
         }
 
-        return $options;
+        $version = \Illuminate\Support\Facades\Cache::get('sales_dropdown_version', 1);
+        $scopeKey = $user->isAdmin() ? 'admin' : ('org_' . $user->org_code);
+        $cacheKey = "sales_dropdown:v{$version}:{$scopeKey}:" . ($canViewMargin ? 'full' : 'nomargin');
+
+        return \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addMinutes(5), function () use ($user, $columns) {
+            $options = [];
+            foreach ($columns as $column) {
+                $options[$column] = static::query()
+                    ->forUser($user)
+                    ->whereNotNull($column)
+                    ->where($column, '!=', '')
+                    ->select($column)
+                    ->distinct()
+                    ->limit(100)
+                    ->pluck($column, $column);
+            }
+
+            return $options;
+        });
     }
 
     /**
-     * Sama seperti dropdownOptions(), tapi dipersempit cuma buat customer
-     * tertentu — soalnya tiap perusahaan biasanya punya kode/pola isian
-     * sendiri (ORG_CODE, KODE_PRODUK, dst beda-beda per customer).
+     * Dipersempit cuma buat customer tertentu menggunakan 1 query terindeks
+     * (menggantikan 22 query SELECT DISTINCT terpisah).
      */
     public static function dropdownOptionsForCustomer(string $customerName, User $user): array
     {
@@ -169,12 +195,25 @@ class SalesRecord extends Model
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
+        if (!$user->hasValidOrgScope()) {
+            return array_fill_keys($columns, collect());
+        }
+
+        $rows = static::query()
+            ->forUser($user)
+            ->where('NAMA_CUSTOMER', $customerName)
+            ->select($columns)
+            ->latest('id')
+            ->limit(200)
+            ->get();
+
         $options = [];
         foreach ($columns as $column) {
-            $options[$column] = static::query()
-                ->forUser($user)
-                ->where('NAMA_CUSTOMER', $customerName)
-                ->select($column)->distinct()->pluck($column)->values();
+            $options[$column] = $rows->pluck($column)
+                ->filter(fn ($v) => $v !== null && $v !== '')
+                ->unique()
+                ->take(50)
+                ->values();
         }
 
         return $options;
