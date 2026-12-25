@@ -2,43 +2,67 @@
 
 namespace App\Exports;
 
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use App\Models\SalesRecord;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithCustomChunkSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
 
 /**
- * Beda dengan DatabaseExport (semua kolom mentah per baris transaksi),
- * export "Summary" ini isinya REKAP per customer: total transaksi, total
- * amount, total margin. Cocok buat laporan ringkas, bukan data mentah.
+ * Rekap agregat per customer langsung via SQL GROUP BY + FromQuery chunking
+ * (tidak memuat ratusan ribu baris transaksi ke RAM PHP).
  */
-class DatabaseSummaryExport implements FromCollection, WithHeadings
+class DatabaseSummaryExport implements FromQuery, WithCustomChunkSize, WithHeadings, WithMapping
 {
     public function __construct(
-        protected Collection $data,
+        protected Builder $query,
         protected bool $includeSensitive = false,
     ) {
     }
 
-    public function collection(): Collection
+    public function query(): Builder
     {
-        return $this->data
+        $amountExpr = SalesRecord::numericSqlExpr('AMMOUNT');
+        $hargaExpr = SalesRecord::numericSqlExpr('HARGA_JUAL');
+
+        $select = "NAMA_CUSTOMER, COUNT(*) as jumlah_transaksi, COALESCE(SUM({$amountExpr}), 0) as total_ammount, COALESCE(SUM({$hargaExpr}), 0) as total_harga_jual";
+
+        if ($this->includeSensitive) {
+            $marginInExpr = SalesRecord::numericSqlExpr('Margin_INPPN');
+            $marginExExpr = SalesRecord::numericSqlExpr('Margin_EXPPN');
+            $select .= ", COALESCE(SUM({$marginInExpr}), 0) as total_margin_inppn, COALESCE(SUM({$marginExExpr}), 0) as total_margin_exppn";
+        }
+
+        return (clone $this->query)
+            ->selectRaw($select)
             ->groupBy('NAMA_CUSTOMER')
-            ->map(function (Collection $rows, string $customer) {
-                $summary = [
-                    'NAMA_CUSTOMER' => $this->sanitizeCell($customer),
-                    'JUMLAH_TRANSAKSI' => $rows->count(),
-                    'TOTAL_AMMOUNT' => $rows->sum(fn ($r) => (float) $r->AMMOUNT),
-                    'TOTAL_HARGA_JUAL' => $rows->sum(fn ($r) => (float) $r->HARGA_JUAL),
-                ];
+            ->orderBy('NAMA_CUSTOMER');
+    }
 
-                if ($this->includeSensitive) {
-                    $summary['TOTAL_MARGIN_INPPN'] = $rows->sum(fn ($r) => (float) $r->Margin_INPPN);
-                    $summary['TOTAL_MARGIN_EXPPN'] = $rows->sum(fn ($r) => (float) $r->Margin_EXPPN);
-                }
+    public function chunkSize(): int
+    {
+        return 1000;
+    }
 
-                return $summary;
-            })
-            ->values();
+    public function map($row): array
+    {
+        $mapped = [
+            $this->sanitizeCell((string) $row->NAMA_CUSTOMER),
+            (int) $row->jumlah_transaksi,
+            (float) $row->total_ammount,
+            (float) $row->total_harga_jual,
+        ];
+
+        if ($this->includeSensitive) {
+            array_push(
+                $mapped,
+                (float) $row->total_margin_inppn,
+                (float) $row->total_margin_exppn,
+            );
+        }
+
+        return $mapped;
     }
 
     public function headings(): array

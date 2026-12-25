@@ -182,34 +182,37 @@ class MarginProtectionTest extends TestCase
         ]);
 
         // Karyawan export (includeSensitive: false)
-        $staffExport = new DatabaseExport(collect([$record]), false);
+        $staffExport = new DatabaseExport(SalesRecord::query()->whereKey($record->id), false);
         $this->assertNotContains('HPP', $staffExport->headings());
         $this->assertNotContains('Margin_INPPN', $staffExport->headings());
-        $staffRow = $staffExport->map($record);
+        $staffRow = $staffExport->map($staffExport->query()->firstOrFail());
         $this->assertCount(count($staffExport->headings()), $staffRow);
         $this->assertSame("'=SUM(1+1)", $staffRow[2]);
         $this->assertSame("'+cmd|calc", $staffRow[3]);
         $this->assertSame("'-2+3", end($staffRow));
 
         // Admin export (includeSensitive: true) preserves negative numbers
-        $adminExport = new DatabaseExport(collect([$record]), true);
+        $adminExport = new DatabaseExport(SalesRecord::query()->whereKey($record->id), true);
         $this->assertContains('HPP', $adminExport->headings());
         $this->assertContains('Margin_INPPN', $adminExport->headings());
-        $adminRow = $adminExport->map($record);
+        $adminRow = $adminExport->map($adminExport->query()->firstOrFail());
         $this->assertCount(count($adminExport->headings()), $adminRow);
         $this->assertSame('-20000', $adminRow[19]);
         $this->assertSame('-15000.5', $adminRow[20]);
 
-        // Summary export
-        $staffSummary = new DatabaseSummaryExport(collect([$record]), false);
+        // Summary export (SQL GROUP BY FromQuery)
+        $staffSummary = new DatabaseSummaryExport(SalesRecord::query()->whereKey($record->id), false);
         $this->assertNotContains('Total Margin In PPN', $staffSummary->headings());
-        $summaryRow = $staffSummary->collection()->first();
-        $this->assertSame("'=SUM(1+1)", $summaryRow['NAMA_CUSTOMER']);
-        $this->assertArrayNotHasKey('TOTAL_MARGIN_INPPN', $summaryRow);
+        $staffSummaryRow = $staffSummary->map($staffSummary->query()->firstOrFail());
+        $this->assertCount(4, $staffSummaryRow);
+        $this->assertSame("'=SUM(1+1)", $staffSummaryRow[0]);
 
-        $adminSummary = new DatabaseSummaryExport(collect([$record]), true);
+        $adminSummary = new DatabaseSummaryExport(SalesRecord::query()->whereKey($record->id), true);
         $this->assertContains('Total Margin In PPN', $adminSummary->headings());
-        $this->assertArrayHasKey('TOTAL_MARGIN_INPPN', $adminSummary->collection()->first());
+        $adminSummaryRow = $adminSummary->map($adminSummary->query()->firstOrFail());
+        $this->assertCount(6, $adminSummaryRow);
+        $this->assertSame(-20000.0, $adminSummaryRow[4]);
+        $this->assertSame(-15000.5, $adminSummaryRow[5]);
     }
 
     public function test_invalid_export_type_redirects_with_error_flash(): void

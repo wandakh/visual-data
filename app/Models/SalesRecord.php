@@ -61,22 +61,51 @@ class SalesRecord extends Model
     }
 
     /**
+     * Ekspresi SQL aman untuk casting kolom angka yang masih bertipe string,
+     * kompatibel dengan MySQL/MariaDB strict mode maupun SQLite (testing).
+     */
+    public static function numericSqlExpr(string $column): string
+    {
+        $driver = static::query()->getConnection()->getDriverName();
+        $castType = $driver === 'sqlite' ? 'REAL' : 'DECIMAL(20, 2)';
+
+        return "CAST(COALESCE(NULLIF(TRIM({$column}), ''), '0') AS {$castType})";
+    }
+
+    /**
+     * Ekspresi SQL portabel untuk mengambil prefix tanggal ('YYYY-MM-DD') atau
+     * tahun ('YYYY') dari kolom Tanggal (string) di MySQL maupun SQLite.
+     */
+    public static function dateDaySqlExpr(string $column = 'Tanggal'): string
+    {
+        return "SUBSTR({$column}, 1, 10)";
+    }
+
+    public static function dateYearSqlExpr(string $column = 'Tanggal'): string
+    {
+        return "SUBSTR({$column}, 1, 4)";
+    }
+
+    /**
      * Filter dipakai bareng-bareng oleh Dashboard (tampilan) dan Export
      * Excel, supaya export SELALU ikut apa yang lagi difilter di layar
      * (sebelumnya export punya filter sendiri yang gak nyambung).
+     *
+     * Menggunakan range predicate (bukan whereDate / DATE()) supaya B-tree
+     * index pada created_at & Tanggal tetap terpakai di skala 200k+ baris.
      */
     public static function applyFilters($query, array $filters, bool $useCreatedAtDefault = false)
     {
         $adaFilterTanggalEksplisit = !empty($filters['start_date']) || !empty($filters['end_date']);
 
         if ($useCreatedAtDefault && empty($filters['show_all']) && !$adaFilterTanggalEksplisit) {
-            $query->whereDate('created_at', today());
+            $query->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()]);
         } else {
             if (!empty($filters['start_date'])) {
-                $query->whereDate('Tanggal', '>=', $filters['start_date']);
+                $query->where('Tanggal', '>=', $filters['start_date']);
             }
             if (!empty($filters['end_date'])) {
-                $query->whereDate('Tanggal', '<=', $filters['end_date']);
+                $query->where('Tanggal', '<=', $filters['end_date'] . ' 23:59:59');
             }
         }
 
@@ -94,10 +123,21 @@ class SalesRecord extends Model
         return $query;
     }
 
+    protected static function booted(): void
+    {
+        $bustCache = static fn () => \Illuminate\Support\Facades\Cache::increment('sales_dropdown_version');
+
+        static::created($bustCache);
+        static::updated($bustCache);
+        static::deleted($bustCache);
+        static::restored($bustCache);
+    }
+
     /**
      * Kolom yang dropdown pilihannya diambil dari nilai unik yang sudah ada.
-     * Otomatis di-scope ke ORG_CODE user (fail-closed) dan menyembunyikan
-     * kolom HPP & Margin untuk user tanpa permission view-margin.
+     * Otomatis di-scope ke ORG_CODE user (fail-closed), menyembunyikan kolom
+     * HPP & Margin untuk user tanpa view-margin, dibatasi max 100 opsi per kolom,
+     * dan di-cache singkat (otomatis invalidasi saat data berubah).
      */
     public static function dropdownOptions(User $user): array
     {
@@ -108,24 +148,39 @@ class SalesRecord extends Model
             'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
         ];
 
-        if (!$user->can('view-margin')) {
+        $canViewMargin = $user->can('view-margin');
+        if (!$canViewMargin) {
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
-        $options = [];
-        foreach ($columns as $column) {
-            $options[$column] = static::query()
-                ->forUser($user)
-                ->select($column)->distinct()->pluck($column, $column);
+        if (!$user->hasValidOrgScope()) {
+            return array_fill_keys($columns, collect());
         }
 
-        return $options;
+        $version = \Illuminate\Support\Facades\Cache::get('sales_dropdown_version', 1);
+        $scopeKey = $user->isAdmin() ? 'admin' : ('org_' . $user->org_code);
+        $cacheKey = "sales_dropdown:v{$version}:{$scopeKey}:" . ($canViewMargin ? 'full' : 'nomargin');
+
+        return \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addMinutes(5), function () use ($user, $columns) {
+            $options = [];
+            foreach ($columns as $column) {
+                $options[$column] = static::query()
+                    ->forUser($user)
+                    ->whereNotNull($column)
+                    ->where($column, '!=', '')
+                    ->select($column)
+                    ->distinct()
+                    ->limit(100)
+                    ->pluck($column, $column);
+            }
+
+            return $options;
+        });
     }
 
     /**
-     * Sama seperti dropdownOptions(), tapi dipersempit cuma buat customer
-     * tertentu — soalnya tiap perusahaan biasanya punya kode/pola isian
-     * sendiri (ORG_CODE, KODE_PRODUK, dst beda-beda per customer).
+     * Dipersempit cuma buat customer tertentu menggunakan 1 query terindeks
+     * (menggantikan 22 query SELECT DISTINCT terpisah).
      */
     public static function dropdownOptionsForCustomer(string $customerName, User $user): array
     {
@@ -140,12 +195,25 @@ class SalesRecord extends Model
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
+        if (!$user->hasValidOrgScope()) {
+            return array_fill_keys($columns, collect());
+        }
+
+        $rows = static::query()
+            ->forUser($user)
+            ->where('NAMA_CUSTOMER', $customerName)
+            ->select($columns)
+            ->latest('id')
+            ->limit(200)
+            ->get();
+
         $options = [];
         foreach ($columns as $column) {
-            $options[$column] = static::query()
-                ->forUser($user)
-                ->where('NAMA_CUSTOMER', $customerName)
-                ->select($column)->distinct()->pluck($column)->values();
+            $options[$column] = $rows->pluck($column)
+                ->filter(fn ($v) => $v !== null && $v !== '')
+                ->unique()
+                ->take(50)
+                ->values();
         }
 
         return $options;
