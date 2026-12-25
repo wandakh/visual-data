@@ -87,6 +87,112 @@
         @endif
     </div>
 
+    <!-- Perbandingan Month-over-Month (MoM) -->
+    @if (!empty($mom))
+        <div>
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="flex items-center gap-2 text-sm font-semibold text-slate-600">
+                    @include('partials.icon', ['name' => 'chart-bar', 'class' => 'h-4 w-4 text-slate-400'])
+                    Perbandingan Bulanan (MoM)
+                </h2>
+                <span class="text-xs text-slate-400">{{ $mom['current_label'] }} vs {{ $mom['previous_label'] }}</span>
+            </div>
+            <div class="grid grid-cols-1 gap-3 {{ $isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }}">
+                <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-medium text-slate-500">Transaksi ({{ $mom['current_label'] }})</p>
+                        @if ($mom['transaksi']['delta_pct'] !== null)
+                            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $mom['transaksi']['delta_pct'] >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700' }}">
+                                {{ $mom['transaksi']['delta_pct'] >= 0 ? '+' : '' }}{{ $mom['transaksi']['delta_pct'] }}%
+                            </span>
+                        @endif
+                    </div>
+                    <p class="font-display mt-1 text-xl font-bold text-slate-800">{{ number_format($mom['transaksi']['current'], 0, ',', '.') }}</p>
+                    <p class="mt-0.5 text-xs text-slate-400">{{ $mom['previous_label'] }}: {{ number_format($mom['transaksi']['previous'], 0, ',', '.') }}</p>
+                </div>
+
+                <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+                    <div class="flex items-center justify-between">
+                        <p class="text-xs font-medium text-slate-500">Pendapatan ({{ $mom['current_label'] }})</p>
+                        @if ($mom['pendapatan']['delta_pct'] !== null)
+                            <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $mom['pendapatan']['delta_pct'] >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700' }}">
+                                {{ $mom['pendapatan']['delta_pct'] >= 0 ? '+' : '' }}{{ $mom['pendapatan']['delta_pct'] }}%
+                            </span>
+                        @endif
+                    </div>
+                    <p class="font-display mt-1 text-xl font-bold text-slate-800">Rp {{ number_format($mom['pendapatan']['current'], 0, ',', '.') }}</p>
+                    <p class="mt-0.5 text-xs text-slate-400">{{ $mom['previous_label'] }}: Rp {{ number_format($mom['pendapatan']['previous'], 0, ',', '.') }}</p>
+                </div>
+
+                @if ($isAdmin && isset($mom['keuntungan']))
+                    <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-medium text-slate-500">Keuntungan ({{ $mom['current_label'] }})</p>
+                            @if ($mom['keuntungan']['delta_pct'] !== null)
+                                <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $mom['keuntungan']['delta_pct'] >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700' }}">
+                                    {{ $mom['keuntungan']['delta_pct'] >= 0 ? '+' : '' }}{{ $mom['keuntungan']['delta_pct'] }}%
+                                </span>
+                            @endif
+                        </div>
+                        <p class="font-display mt-1 text-xl font-bold text-emerald-700">Rp {{ number_format($mom['keuntungan']['current'], 0, ',', '.') }}</p>
+                        <p class="mt-0.5 text-xs text-slate-400">{{ $mom['previous_label'] }}: Rp {{ number_format($mom['keuntungan']['previous'], 0, ',', '.') }}</p>
+                    </div>
+                @endif
+            </div>
+        </div>
+    @endif
+
+    {{-- Deteksi Anomali Margin Negatif (khusus Admin) --}}
+    @if ($isAdmin && !empty($anomaliMargin) && $anomaliMargin['total'] > 0)
+        <div class="overflow-hidden rounded-2xl bg-red-50/70 shadow-sm ring-1 ring-red-200">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-red-200/70 px-5 py-3.5">
+                <div>
+                    <h2 class="text-sm font-bold text-red-800">Deteksi Anomali Margin Negatif / Harga Jual &lt; HPP</h2>
+                    <p class="text-xs text-red-600">
+                        Ditemukan <strong>{{ number_format($anomaliMargin['total'], 0, ',', '.') }}</strong> transaksi anomali (menampilkan maks. 10 terbaru sesuai filter).
+                    </p>
+                </div>
+                <span class="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700">
+                    Total Margin Anomali: Rp {{ number_format($anomaliMargin['total_margin'], 0, ',', '.') }}
+                </span>
+            </div>
+            <div class="overflow-x-auto bg-white">
+                <table class="min-w-full divide-y divide-slate-100 text-xs">
+                    <thead class="bg-slate-50 uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Tanggal</th>
+                            <th class="px-4 py-2.5 text-left">ORG</th>
+                            <th class="px-4 py-2.5 text-left">Customer</th>
+                            <th class="px-4 py-2.5 text-left">Produk</th>
+                            <th class="px-4 py-2.5 text-right">Harga Jual</th>
+                            <th class="px-4 py-2.5 text-right">HPP</th>
+                            <th class="px-4 py-2.5 text-right">Margin In/Ex</th>
+                            <th class="px-4 py-2.5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($anomaliMargin['items'] as $item)
+                            <tr class="hover:bg-red-50/40">
+                                <td class="px-4 py-2 tabular-nums">{{ \Carbon\Carbon::parse($item->Tanggal)->format('d/m/Y') }}</td>
+                                <td class="px-4 py-2">{{ $item->ORG_CODE }}</td>
+                                <td class="px-4 py-2 font-medium text-slate-700">{{ $item->NAMA_CUSTOMER }}</td>
+                                <td class="px-4 py-2">{{ $item->KODE_PRODUK }}</td>
+                                <td class="px-4 py-2 text-right tabular-nums">Rp {{ number_format((float) $item->HARGA_JUAL, 0, ',', '.') }}</td>
+                                <td class="px-4 py-2 text-right tabular-nums">Rp {{ number_format((float) $item->HPP, 0, ',', '.') }}</td>
+                                <td class="px-4 py-2 text-right font-semibold text-red-600 tabular-nums">
+                                    Rp {{ number_format((float) $item->Margin_INPPN, 0, ',', '.') }} / {{ number_format((float) $item->Margin_EXPPN, 0, ',', '.') }}
+                                </td>
+                                <td class="px-4 py-2 text-right">
+                                    <a href="{{ route('tampilkandata', $item->id) }}" class="font-medium text-indigo-600 hover:underline">Periksa</a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
     @if ($isAdmin)
         {{-- ================= CHART ADMIN (Helicopter View) ================= --}}
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
