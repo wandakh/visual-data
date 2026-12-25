@@ -4,12 +4,12 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\DiagramController;
 use App\Http\Controllers\ExcelController;
+use App\Http\Controllers\HealthCheckController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SalesRecordController;
 use App\Http\Controllers\UserActivityLogController;
 use App\Http\Controllers\UserManagementController;
-use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Route;
 | /sesi/create). Akun sekarang cuma dibuat Admin lewat /kelola-user.
 */
 
-Route::get('/health', fn () => response('ok', 200))->withoutMiddleware([StartSession::class]);
+Route::get('/health', HealthCheckController::class)->withoutMiddleware(['web']);
 
 Route::middleware(['auth'])->group(function () {
     Route::post('/sesi/logout', [SessionController::class, 'logout'])->name('sesi.logout');
