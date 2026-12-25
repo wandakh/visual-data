@@ -38,13 +38,19 @@
                             const form = document.querySelector('form[data-autosave]');
                             if (form) {
                                 const data = {};
-                                new FormData(form).forEach((value, key) => data[key] = value);
+                                new FormData(form).forEach((value, key) => {
+                                    if (key === '_token' || key === '_method') return;
+                                    data[key] = value;
+                                });
                                 localStorage.setItem('autosave:' + form.dataset.autosave + ':{{ auth()->id() }}', JSON.stringify(data));
                             }
-                            window.location.href = '/sesi/logout';
+                            document.getElementById('auto-logout-form')?.submit();
                         }
                     }"
                     x-init="tick(); setInterval(() => tick(), 1000)">
+                    <form id="auto-logout-form" method="POST" action="{{ route('sesi.logout') }}" class="hidden">
+                        @csrf
+                    </form>
                     <div x-show="showWarning" x-cloak x-transition
                          class="fixed inset-x-0 top-0 z-[60] bg-amber-500 px-4 py-2 text-center text-sm font-medium text-white shadow-md">
                         Sesi kamu bakal berakhir otomatis dalam <span x-text="Math.floor(secondsLeft / 60) + ' menit ' + (secondsLeft % 60) + ' detik'"></span> (jam kerja habis). Simpan pekerjaan kamu sekarang.
@@ -92,25 +98,33 @@
                     Statistik
                 </a>
 
-                @can('delete-data')
+                @canany(['delete-data', 'view-activity-logs', 'view-user-logs', 'manage-users'])
                     <p class="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Admin</p>
-                    <a href="{{ route('database.trash') }}" class="{{ ($title ?? '') === 'Database' ? $active : $inactive }}">
-                        @include('partials.icon', ['name' => 'trash', 'class' => 'h-5 w-5'])
-                        Arsip Sampah
-                    </a>
-                    <a href="{{ route('activity-log') }}" class="{{ ($title ?? '') === 'Jejak Audit' ? $active : $inactive }}">
-                        @include('partials.icon', ['name' => 'clipboard', 'class' => 'h-5 w-5'])
-                        Riwayat Sistem
-                    </a>
-                    <a href="{{ route('user-activity-log') }}" class="{{ ($title ?? '') === 'Log Sesi' ? $active : $inactive }}">
-                        @include('partials.icon', ['name' => 'user', 'class' => 'h-5 w-5'])
-                        Riwayat Akses
-                    </a>
-                    <a href="{{ route('user-management.index') }}" class="{{ ($title ?? '') === 'Pengaturan' ? $active : $inactive }}">
-                        @include('partials.icon', ['name' => 'building', 'class' => 'h-5 w-5'])
-                        Manajemen Akun
-                    </a>
-                @endcan
+                    @can('delete-data')
+                        <a href="{{ route('database.trash') }}" class="{{ ($title ?? '') === 'Database' ? $active : $inactive }}">
+                            @include('partials.icon', ['name' => 'trash', 'class' => 'h-5 w-5'])
+                            Arsip Sampah
+                        </a>
+                    @endcan
+                    @can('view-activity-logs')
+                        <a href="{{ route('activity-log') }}" class="{{ ($title ?? '') === 'Jejak Audit' ? $active : $inactive }}">
+                            @include('partials.icon', ['name' => 'clipboard', 'class' => 'h-5 w-5'])
+                            Riwayat Sistem
+                        </a>
+                    @endcan
+                    @can('view-user-logs')
+                        <a href="{{ route('user-activity-log') }}" class="{{ ($title ?? '') === 'Log Sesi' ? $active : $inactive }}">
+                            @include('partials.icon', ['name' => 'user', 'class' => 'h-5 w-5'])
+                            Riwayat Akses
+                        </a>
+                    @endcan
+                    @can('manage-users')
+                        <a href="{{ route('user-management.index') }}" class="{{ ($title ?? '') === 'Pengaturan' ? $active : $inactive }}">
+                            @include('partials.icon', ['name' => 'building', 'class' => 'h-5 w-5'])
+                            Manajemen Akun
+                        </a>
+                    @endcan
+                @endcanany
             </nav>
 
             @auth
@@ -156,10 +170,13 @@
                                 @include('partials.icon', ['name' => 'user', 'class' => 'h-4 w-4'])
                                 Profile
                             </a>
-                            <a href="/sesi/logout" class="flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-slate-50">
-                                @include('partials.icon', ['name' => 'logout', 'class' => 'h-4 w-4'])
-                                Logout
-                            </a>
+                            <form method="POST" action="{{ route('sesi.logout') }}">
+                                @csrf
+                                <button type="submit" class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-600 hover:bg-slate-50">
+                                    @include('partials.icon', ['name' => 'logout', 'class' => 'h-4 w-4'])
+                                    Logout
+                                </button>
+                            </form>
                         </div>
                     </div>
                 @endauth

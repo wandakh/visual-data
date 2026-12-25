@@ -13,13 +13,14 @@ class DatabaseController extends Controller
 {
     public function index(Request $request): View
     {
-        $orgCode = auth()->user()->scopedOrgCode();
+        $user = auth()->user();
 
-        $dropdown['NAMA_CUSTOMER'] = SalesRecord::query()
-            ->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode))
+        $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
             ->select('NAMA_CUSTOMER')->distinct()->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
 
-        $perPage = (int) $request->input('per_page', 10);
+        $allowedPerPage = [5, 10, 20, 50, 100];
+        $requestedPerPage = (int) $request->input('per_page', 10);
+        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 10;
         $showAll = $request->boolean('show_all');
 
         $filters = [
@@ -30,7 +31,7 @@ class DatabaseController extends Controller
             'show_all' => $showAll,
         ];
 
-        $baseQuery = fn () => SalesRecord::query()->when($orgCode, fn ($q) => $q->where('ORG_CODE', $orgCode));
+        $baseQuery = fn () => SalesRecord::forUser($user);
 
         $query = SalesRecord::applyFilters($baseQuery(), $filters, useCreatedAtDefault: true);
 
@@ -91,11 +92,15 @@ class DatabaseController extends Controller
 
     public function show(int $id): SalesRecord
     {
+        $user = auth()->user();
         $data = SalesRecord::findOrFail($id);
 
-        $orgCode = auth()->user()->scopedOrgCode();
-        if ($orgCode && $data->ORG_CODE !== $orgCode) {
+        if (!$user->canAccessRecord($data)) {
             abort(403, 'Data ini bukan milik cabang (ORG_CODE) kamu');
+        }
+
+        if (!$user->can('view-margin')) {
+            $data->makeHidden(SalesRecord::SENSITIVE_FINANCIAL_COLUMNS);
         }
 
         return $data;

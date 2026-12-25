@@ -13,34 +13,37 @@ class UpdateController extends Controller
 {
     public function tampilkandata(int $id): View
     {
+        $user = Auth::user();
         $data = SalesRecord::findOrFail($id);
-        $orgCode = Auth::user()->scopedOrgCode();
 
-        // Diperbaiki: Karyawan cuma boleh edit data ORG_CODE-nya sendiri.
-        if ($orgCode && $data->ORG_CODE !== $orgCode) {
+        if (!$user->canAccessRecord($data)) {
             abort(403, 'Data ini bukan milik cabang (ORG_CODE) kamu, gak bisa diedit.');
+        }
+
+        if (!$user->can('view-margin')) {
+            $data->makeHidden(SalesRecord::SENSITIVE_FINANCIAL_COLUMNS);
         }
 
         return view('sales.edit', [
             'data' => $data,
-            'dropdownData' => SalesRecord::dropdownOptions($orgCode),
-            'lockedOrgCode' => $orgCode,
+            'dropdownData' => SalesRecord::dropdownOptions($user),
+            'lockedOrgCode' => $user->scopedOrgCode(),
             'title' => 'Update Data',
         ]);
     }
 
     public function updatedata(Request $request, int $id): RedirectResponse
     {
+        $user = Auth::user();
         $data = SalesRecord::findOrFail($id);
-        $orgCode = Auth::user()->scopedOrgCode();
 
-        if ($orgCode && $data->ORG_CODE !== $orgCode) {
+        if (!$user->canAccessRecord($data)) {
             abort(403, 'Data ini bukan milik cabang (ORG_CODE) kamu, gak bisa diedit.');
         }
 
-        $validated = $request->validate([
+        $rules = [
             'Tanggal' => 'required|date',
-            'ORG_CODE' => 'required',
+            'ORG_CODE' => $user->isAdmin() ? 'required' : 'nullable',
             'NAMA_CUSTOMER' => 'required',
             'KODE_PRODUK' => 'required',
             'AMMOUNT' => 'required',
@@ -55,19 +58,22 @@ class UpdateController extends Controller
             'REV_INPPN' => 'required',
             'PAJAK' => 'required',
             'REV_EXPPN' => 'required',
-            'HPP' => 'required',
-            'TOTAL_HPP_INPPN' => 'required',
-            'TOTAL_HPP_EXPPN' => 'required',
-            'Margin_INPPN' => 'required',
-            'Margin_EXPPN' => 'required',
             'Hari' => 'required',
             'Bulan' => 'required',
             'KET_PROD' => 'required',
-        ]);
+        ];
+
+        if ($user->can('view-margin')) {
+            foreach (SalesRecord::SENSITIVE_FINANCIAL_COLUMNS as $col) {
+                $rules[$col] = 'required';
+            }
+        }
+
+        $validated = $request->validate($rules);
 
         // Karyawan gak bisa ganti ORG_CODE data ke cabang lain lewat edit.
-        if ($orgCode) {
-            $validated['ORG_CODE'] = $orgCode;
+        if (!$user->isAdmin()) {
+            $validated['ORG_CODE'] = $user->org_code;
         }
 
         $data->update($validated);

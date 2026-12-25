@@ -42,13 +42,39 @@ class User extends Authenticatable
         ];
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('admin');
+    }
+
     /**
      * Karyawan cuma boleh lihat/kelola data ORG_CODE miliknya sendiri.
      * Admin gak kena batasan ini (return null = gak ada filter/global).
      */
     public function scopedOrgCode(): ?string
     {
-        return $this->hasRole('admin') ? null : $this->org_code;
+        if ($this->isAdmin()) {
+            return null;
+        }
+
+        return filled($this->org_code) ? $this->org_code : null;
+    }
+
+    /**
+     * Fail-closed check: admin selalu valid, non-admin wajib punya org_code.
+     */
+    public function hasValidOrgScope(): bool
+    {
+        return $this->isAdmin() || filled($this->org_code);
+    }
+
+    public function canAccessRecord(SalesRecord $record): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return filled($this->org_code) && $record->ORG_CODE === $this->org_code;
     }
 
     /**
@@ -59,10 +85,14 @@ class User extends Authenticatable
     public function profilePhotoUrl(): string
     {
         if ($this->image) {
-            return asset('images/' . $this->image);
+            if (str_starts_with($this->image, 'profile-photos/')) {
+                return asset('storage/' . $this->image);
+            }
+
+            return asset('images/' . basename($this->image));
         }
 
-        $initial = strtoupper(substr($this->name ?: '?', 0, 1));
+        $initial = htmlspecialchars(mb_strtoupper(mb_substr($this->name ?: '?', 0, 1)), ENT_XML1, 'UTF-8');
         $svg = <<<SVG
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
             <rect width="100" height="100" rx="50" fill="#6366f1"/>
