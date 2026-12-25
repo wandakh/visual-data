@@ -85,6 +85,10 @@ class UserManagementController extends Controller
      */
     public function updateOrgCode(Request $request, User $user): RedirectResponse
     {
+        if ($user->isProtectedDemoAccount()) {
+            return redirect()->route('user-management.index')->with('error', 'Cabang akun demo bawaan tidak dapat diubah pada mode demo.');
+        }
+
         $validated = $request->validate([
             'org_code' => $user->isAdmin() ? 'nullable|string|max:255' : 'required|string|max:255',
         ]);
@@ -111,6 +115,10 @@ class UserManagementController extends Controller
     {
         if ($user->id === auth()->id()) {
             return redirect()->route('user-management.index')->with('error', 'Gak bisa nonaktifin akun sendiri');
+        }
+
+        if ($user->isProtectedDemoAccount()) {
+            return redirect()->route('user-management.index')->with('error', 'Akun demo bawaan tidak dapat dinonaktifkan pada mode demo.');
         }
 
         $user->delete(); // soft delete
@@ -141,6 +149,10 @@ class UserManagementController extends Controller
 
     public function resetPassword(Request $request, User $user): RedirectResponse
     {
+        if ($user->isProtectedDemoAccount()) {
+            return redirect()->route('user-management.index')->with('error', 'Password akun demo bawaan tidak dapat direset pada mode demo.');
+        }
+
         $validated = $request->validate([
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
         ]);
@@ -161,6 +173,10 @@ class UserManagementController extends Controller
     {
         if ($user->id === auth()->id()) {
             return redirect()->route('user-management.index')->with('error', 'Gak bisa ubah role akun sendiri');
+        }
+
+        if ($user->isProtectedDemoAccount()) {
+            return redirect()->route('user-management.index')->with('error', 'Role akun demo bawaan tidak dapat diubah pada mode demo.');
         }
 
         $validated = $request->validate([

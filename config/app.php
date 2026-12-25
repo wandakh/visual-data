@@ -40,6 +40,8 @@ return [
 
     'debug' => (bool) env('APP_DEBUG', false),
 
+    'demo_mode' => filter_var(env('DEMO_MODE', env('SEED_DEMO_DATA', false)), FILTER_VALIDATE_BOOLEAN),
+
     /*
     |--------------------------------------------------------------------------
     | Application URL

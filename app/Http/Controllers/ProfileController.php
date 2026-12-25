@@ -36,8 +36,13 @@ class ProfileController extends Controller
             'images' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
         ]);
 
+        $newEmail = strtolower(trim($validated['email']));
+        if ($user->isProtectedDemoAccount() && $newEmail !== strtolower((string) $user->email)) {
+            return redirect('/profile')->with('error', 'Email akun demo tidak dapat diubah pada mode demo.');
+        }
+
         $user->name = $validated['name'];
-        $user->email = strtolower(trim($validated['email']));
+        $user->email = $newEmail;
 
         if ($request->hasFile('images')) {
             $oldImage = $user->image;
@@ -69,12 +74,17 @@ class ProfileController extends Controller
 
     public function updatePassword(Request $request): RedirectResponse
     {
+        $user = User::findOrFail(Auth::id());
+
+        if ($user->isProtectedDemoAccount()) {
+            return redirect()->route('profile')->with('error', 'Password akun demo tidak dapat diubah pada mode demo.');
+        }
+
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
         ]);
 
-        $user = User::findOrFail(Auth::id());
         $user->update(['password' => $validated['password']]);
 
         $request->session()->regenerate();

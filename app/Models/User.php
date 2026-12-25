@@ -42,9 +42,29 @@ class User extends Authenticatable
         ];
     }
 
+    public const DEMO_ACCOUNT_EMAILS = [
+        'admin@visualdata.test',
+        'karyawan.jkt@visualdata.test',
+        'karyawan.bdg@visualdata.test',
+    ];
+
     public function isAdmin(): bool
     {
         return $this->hasRole('admin');
+    }
+
+    /**
+     * Akun bawaan DemoSeeder dilindungi ketika aplikasi berjalan dalam mode
+     * demo publik (DEMO_MODE / SEED_DEMO_DATA=true) agar pengunjung tidak bisa
+     * mengunci akses demo dengan mengganti email/password atau menonaktifkannya.
+     */
+    public function isProtectedDemoAccount(): bool
+    {
+        if (! config('app.demo_mode', false)) {
+            return false;
+        }
+
+        return in_array(strtolower((string) $this->email), self::DEMO_ACCOUNT_EMAILS, true);
     }
 
     /**
