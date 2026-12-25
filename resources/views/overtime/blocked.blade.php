@@ -35,7 +35,8 @@
             Minta Akses Lembur
         </button>
     </form>
-    <p class="mt-4 text-center text-sm text-slate-500">
-        <a href="/sesi/logout" class="font-medium text-slate-600 hover:underline">Logout aja</a>
-    </p>
+    <form action="{{ route('sesi.logout') }}" method="POST" class="mt-4 text-center text-sm text-slate-500">
+        @csrf
+        <button type="submit" class="font-medium text-slate-600 hover:underline">Logout aja</button>
+    </form>
 @endsection

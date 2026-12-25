@@ -64,6 +64,15 @@ class DatabaseExport implements FromCollection, WithHeadings, WithMapping
 
         array_push($row, $record->Hari, $record->Bulan, $record->KET_PROD);
 
-        return $row;
+        return array_map(fn ($value) => $this->sanitizeCell($value), $row);
+    }
+
+    private function sanitizeCell(mixed $value): mixed
+    {
+        if (is_string($value) && !is_numeric($value) && preg_match('/^[\t\r]*[=+\-@]/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 }

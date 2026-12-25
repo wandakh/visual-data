@@ -25,7 +25,7 @@ class DatabaseSummaryExport implements FromCollection, WithHeadings
             ->groupBy('NAMA_CUSTOMER')
             ->map(function (Collection $rows, string $customer) {
                 $summary = [
-                    'NAMA_CUSTOMER' => $customer,
+                    'NAMA_CUSTOMER' => $this->sanitizeCell($customer),
                     'JUMLAH_TRANSAKSI' => $rows->count(),
                     'TOTAL_AMMOUNT' => $rows->sum(fn ($r) => (float) $r->AMMOUNT),
                     'TOTAL_HARGA_JUAL' => $rows->sum(fn ($r) => (float) $r->HARGA_JUAL),
@@ -52,5 +52,14 @@ class DatabaseSummaryExport implements FromCollection, WithHeadings
         }
 
         return $headings;
+    }
+
+    private function sanitizeCell(mixed $value): mixed
+    {
+        if (is_string($value) && !is_numeric($value) && preg_match('/^[\t\r]*[=+\-@]/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 }

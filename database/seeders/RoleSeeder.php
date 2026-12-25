@@ -26,6 +26,9 @@ class RoleSeeder extends Seeder
             'import-excel',
             'export-data',
             'view-margin',
+            'manage-users',
+            'view-activity-logs',
+            'view-user-logs',
         ];
 
         foreach ($permissions as $permission) {

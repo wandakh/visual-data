@@ -23,15 +23,24 @@ class SessionController extends Controller
             'password' => 'required',
         ]);
 
+        $credentials['email'] = strtolower(trim($credentials['email']));
+
         if (Auth::attempt($credentials)) {
             $request->session()->regenerate();
 
             UserActivityLog::record('login', Auth::id(), Auth::user()->name . ' login ke sistem');
 
-            return redirect('/database')->with('bisalogin', Auth::user()->name . ' berhasil login');
+            return redirect()->intended('/database')->with('bisalogin', Auth::user()->name . ' berhasil login');
         }
 
-        UserActivityLog::record('login_failed', null, "Percobaan login gagal untuk email: {$credentials['email']}");
+        $ip = $request->ip() ?? '-';
+        $ua = \Illuminate\Support\Str::limit((string) $request->userAgent(), 120);
+
+        UserActivityLog::record(
+            'login_failed',
+            null,
+            "Percobaan login gagal untuk email: {$credentials['email']} (IP: {$ip}, UA: {$ua})"
+        );
 
         return redirect('/sesi')->with('loginError', 'Login gagal, cek kembali email/password kamu');
     }
