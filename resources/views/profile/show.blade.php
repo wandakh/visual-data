@@ -68,5 +68,35 @@
             </div>
         </form>
     </div>
+
+    <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
+        <h2 class="mb-4 text-sm font-semibold text-slate-600">Ubah Password</h2>
+        <form method="POST" action="{{ route('profile.password') }}" class="space-y-4">
+            @csrf
+            <div>
+                <label class="mb-1 block text-sm font-medium text-slate-700">Password Saat Ini</label>
+                <input type="password" name="current_password" required
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                @error('current_password')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-sm font-medium text-slate-700">Password Baru</label>
+                <input type="password" name="password" required
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                <p class="mt-1 text-xs text-slate-400">Minimal 8 karakter, kombinasi huruf &amp; angka</p>
+                @error('password')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-sm font-medium text-slate-700">Konfirmasi Password Baru</label>
+                <input type="password" name="password_confirmation" required
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+            </div>
+            <div class="flex justify-end border-t border-slate-100 pt-4">
+                <button type="submit" class="rounded-lg bg-slate-800 px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-slate-900">
+                    Simpan Password
+                </button>
+            </div>
+        </form>
+    </div>
 </div>
 @endsection

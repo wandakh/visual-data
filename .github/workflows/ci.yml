@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - rombak-v12
+      - 'stage/**'
+  pull_request:
+    branches:
+      - main
+      - rombak-v12
+      - 'stage/**'
+
+jobs:
+  tests:
+    name: PHPUnit & Pint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, pdo_sqlite, sqlite3, gd, zip, ctype, fileinfo
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare testing environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Check code style (Laravel Pint)
+        run: vendor/bin/pint --test app/ config/access.php routes/ tests/ database/factories/ database/seeders/
+
+      - name: Run automated test suite
+        run: php artisan test

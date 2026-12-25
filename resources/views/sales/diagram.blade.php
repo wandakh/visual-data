@@ -72,12 +72,12 @@
                 <div class="flex gap-6 text-right">
                     <div>
                         <p class="text-xs uppercase tracking-wider text-indigo-300">Total Pendapatan</p>
-                        <p class="font-display text-xl font-bold text-white">Rp {{ number_format($topCustomerTransactions->sum(fn($t) => (float) $t->HARGA_JUAL), 0, ',', '.') }}</p>
+                        <p class="font-display text-xl font-bold text-white">Rp {{ number_format($topCustomerRevenue, 0, ',', '.') }}</p>
                     </div>
                     @if ($isAdmin)
                         <div>
                             <p class="text-xs uppercase tracking-wider text-indigo-300">Total Keuntungan</p>
-                            <p class="font-display text-xl font-bold text-emerald-300">Rp {{ number_format($topCustomerTransactions->sum(fn($t) => (float) $t->Margin_INPPN + (float) $t->Margin_EXPPN), 0, ',', '.') }}</p>
+                            <p class="font-display text-xl font-bold text-emerald-300">Rp {{ number_format($topCustomerProfit, 0, ',', '.') }}</p>
                         </div>
                     @endif
                 </div>
@@ -163,7 +163,7 @@
     @endif
 
     <!-- Detail transaksi milik customer dengan transaksi terbanyak -->
-    @if ($topCustomerName)
+    @if ($topCustomerName && $topCustomerTransactions)
         <div>
             <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-600">
                 @include('partials.icon', ['name' => 'eye', 'class' => 'h-4 w-4 text-slate-400'])
@@ -204,6 +204,11 @@
                     </tbody>
                     </table>
                 </div>
+                @if ($topCustomerTransactions->hasPages())
+                    <div class="border-t border-slate-100 px-4 py-3">
+                        {{ $topCustomerTransactions->links('vendor.pagination.custom') }}
+                    </div>
+                @endif
             </div>
         </div>
     @endif

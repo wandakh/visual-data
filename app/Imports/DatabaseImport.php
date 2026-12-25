@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\SalesRecord;
+use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
@@ -21,7 +22,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
  * baris), dan dengan batch insert, ke database juga masuk 1000 baris
  * sekaligus per query, jauh lebih cepat & ringan.
  */
-class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithBatchInserts
+class DatabaseImport implements ToModel, WithBatchInserts, WithChunkReading, WithHeadingRow
 {
     /** Berapa baris yang berhasil di-mapping & disimpan. */
     public int $imported = 0;
@@ -34,6 +35,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
 
     /** Tanggal paling awal & paling akhir dari data yang diimport (buat log). */
     public ?string $tanggalTerawal = null;
+
     public ?string $tanggalTerakhir = null;
 
     /**
@@ -44,8 +46,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
     public function __construct(
         private readonly ?string $orgCodeWajib = null,
         private readonly bool $enforceOrgScope = false,
-    ) {
-    }
+    ) {}
 
     private const ALIAS = [
         'Tanggal' => ['tanggal', 'tgl', 'date'],
@@ -79,7 +80,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
         $tanggalMentah = $this->cari($row, self::ALIAS['Tanggal']);
         $namaCustomer = $this->cari($row, self::ALIAS['NAMA_CUSTOMER']);
 
-        if (!$tanggalMentah && !$namaCustomer) {
+        if (! $tanggalMentah && ! $namaCustomer) {
             $this->dilewati++;
 
             return null;
@@ -98,10 +99,10 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
         $tanggal = $this->parseTanggal($tanggalMentah);
 
         if ($tanggal) {
-            if (!$this->tanggalTerawal || $tanggal < $this->tanggalTerawal) {
+            if (! $this->tanggalTerawal || $tanggal < $this->tanggalTerawal) {
                 $this->tanggalTerawal = $tanggal;
             }
-            if (!$this->tanggalTerakhir || $tanggal > $this->tanggalTerakhir) {
+            if (! $this->tanggalTerakhir || $tanggal > $this->tanggalTerakhir) {
                 $this->tanggalTerakhir = $tanggal;
             }
         }
@@ -134,9 +135,11 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
 
     private function parseTanggal(?string $mentah): ?string
     {
-        if (!$mentah) {
+        if (! $mentah) {
             return null;
         }
+
+        $mentah = trim($mentah);
 
         if (is_numeric($mentah)) {
             try {
@@ -146,11 +149,29 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
             }
         }
 
-        // Beberapa file Excel udah nyimpen tanggal sebagai teks (bukan serial
-        // number) dengan format kayak "2023-01-01 00:00:00" atau "01/01/2023"
-        // -> coba parse pakai Carbon, kalau gagal simpan apa adanya.
+        // Format ISO (YYYY-MM-DD atau YYYY-MM-DD HH:MM:SS)
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $mentah, $m)) {
+            return "{$m[1]}-{$m[2]}-{$m[3]}";
+        }
+
+        // Format tanggal Indonesia: DD/MM/YYYY atau DD-MM-YYYY (diprioritaskan
+        // di atas Carbon::parse yang default-nya menafsirkan MM/DD/YYYY).
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $mentah, $m)) {
+            $first = (int) $m[1];
+            $second = (int) $m[2];
+            $year = (int) $m[3];
+
+            if ($second >= 1 && $second <= 12 && checkdate($second, $first, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $second, $first);
+            }
+
+            if ($first >= 1 && $first <= 12 && checkdate($first, $second, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $first, $second);
+            }
+        }
+
         try {
-            return \Carbon\Carbon::parse($mentah)->format('Y-m-d');
+            return Carbon::parse($mentah)->format('Y-m-d');
         } catch (\Throwable) {
             return $mentah;
         }

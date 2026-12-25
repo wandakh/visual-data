@@ -135,21 +135,37 @@ Beberapa keputusan teknis yang jadi nilai tambah proyek ini:
 
 ```
 app/
-  Http/Controllers/       Controller per fitur (Database, Diagram, Excel, UserManagement, dst.)
-  Http/Middleware/        IsLogin, IsGuest, RestrictAccessHours (jam kerja)
-  Models/                 SalesRecord, User, ActivityLog, UserActivityLog, OvertimeRequest
-  Exports/, Imports/      Kelas Excel (export biasa, export summary, import dengan chunking)
+  Console/Commands/       NormalizeSalesDataCommand (audit & normalisasi data legacy)
+  Exports/, Imports/      Streaming FromQuery Excel export + chunked batch import
+  Http/Controllers/       SalesRecordController (resourceful), Diagram, Excel, Overtime,
+                          Profile, UserManagement, ActivityLog, UserActivityLog, Session
+  Http/Middleware/        RestrictAccessHours (jam operasional berbasis AccessWindow)
+  Http/Requests/          SalesRecordRequest, StoreSalesRecordRequest, UpdateSalesRecordRequest
+  Http/Resources/         SalesRecordResource (menyembunyikan HPP/Margin secara kondisional)
+  Models/                 SalesRecord (SoftDeletes + Prunable), User, ActivityLog,
+                          UserActivityLog, OvertimeRequest
+  Policies/               SalesRecordPolicy (otorisasi cabang & permission)
+  Services/               AccessWindow (single source of truth jam kerja & lembur)
+config/
+  access.php              Konfigurasi jam operasional, peringatan auto-logout & mode lembur
 database/
-  migrations/             Riwayat perubahan skema, ditulis bertahap & terdokumentasi
-  seeders/                RoleSeeder (role + permission)
+  factories/              UserFactory, SalesRecordFactory, OvertimeRequestFactory
+  migrations/             Riwayat skema + composite indexes untuk skala 200k+ baris
+  seeders/                DatabaseSeeder, RoleSeeder (role & permission granular)
 resources/
   views/
-    sales/                Dashboard, form tambah/edit, diagram, trash
+    sales/                Dashboard, form tambah/edit (auto-save draft), diagram, trash
     activity-log/         Log Data
-    user-activity-log/    Log Login
-    user-management/      Kelola User
+    user-activity-log/    Log Login & antrean persetujuan lembur
+    user-management/      Kelola User (buat, ubah role/cabang, reset password, nonaktifkan)
+    profile/              Profil, upload foto aman, & ubah password mandiri
     partials/             Komponen reusable (modal, ikon SVG, empty state, badge filter, dll.)
-routes/web.php            Definisi route dengan middleware berlapis (login, jam akses, permission)
+routes/
+  web.php                 Route dengan middleware auth/guest bawaan, jamAkses, & can:*
+  console.php             Jadwal hourly `model:prune` untuk pembersihan trash > 24 jam
+tests/Feature/            49 Feature Tests (350+ assertions): multi-tenant, margin, auth,
+                          jam kerja/lembur, trash, Excel, diagram, dan manajemen akun
+.github/workflows/ci.yml  GitHub Actions CI (Laravel Pint + PHPUnit)
 ```
 
 ---
@@ -159,65 +175,71 @@ routes/web.php            Definisi route dengan middleware berlapis (login, jam 
 | Tabel | Fungsi |
 |---|---|
 | `users` | Akun, dengan `org_code` (cabang) dan `soft delete` untuk nonaktifkan akun |
-| `databases` | Data transaksi penjualan (24 kolom), dengan `soft delete` + `deleted_reason` |
+| `databases` | Data transaksi penjualan (24 kolom), composite indexes, `soft delete` + `deleted_reason` |
 | `activity_logs` | Log perubahan data (create/update/delete/restore/import/export) |
-| `user_activity_logs` | Log login/logout/percobaan gagal/pengajuan lembur |
-| `overtime_requests` | Riwayat pengajuan akses lembur karyawan |
+| `user_activity_logs` | Log login/logout/percobaan gagal (IP & UA), lembur, & manajemen akun |
+| `overtime_requests` | Riwayat pengajuan lembur (`pending`/`approved`/`rejected`) + reviewer |
 | `roles`, `permissions`, `model_has_roles`, `role_has_permissions` | Tabel bawaan Spatie Permission |
 
 ---
 
 ## Instalasi & Menjalankan Proyek
 
-Panduan lengkap langkah demi langkah (termasuk setup XAMPP, konfigurasi PHP untuk file besar, pembuatan akun admin pertama, dan troubleshooting) ada di **[`SETUP.md`](./SETUP.md)**.
-
-Ringkasan cepat:
-
 ```bash
-composer create-project laravel/laravel:^12.0 visual-data
+git clone https://github.com/wandakh/visual-data.git
 cd visual-data
-# salin semua file dari project ini ke folder hasil create-project
 
-composer require spatie/laravel-permission maatwebsite/excel
-php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
-npm install alpinejs tailwindcss @tailwindcss/vite laravel-vite-plugin
+composer install
+cp .env.example .env
+php artisan key:generate
 
-php artisan migrate
-php artisan db:seed --class=RoleSeeder
+# Sesuaikan koneksi database (DB_CONNECTION, DB_DATABASE, dll.) di .env
+php artisan migrate --seed
+php artisan storage:link
+
+npm install
 npm run build
 php artisan serve
 ```
 
-Akun admin pertama dibuat lewat `php artisan tinker` (lihat SETUP.md Bagian 16) — setelah itu, akun-akun berikutnya dibuat lewat menu **Kelola User** di aplikasi.
+### Membuat Akun Admin Pertama
+```bash
+php artisan tinker --execute='tap(App\Models\User::create(["name" => "Admin", "email" => "admin@example.com", "password" => "Password123"]))->assignRole("admin");'
+```
+Setelah login sebagai Admin, akun berikutnya (Admin maupun Karyawan) bisa dikelola penuh lewat menu **Manajemen Akun** (buat akun, ubah cabang `ORG_CODE`, ubah role, reset password, nonaktifkan/aktifkan kembali).
+
+### Menjalankan Test & Utilitas
+```bash
+php artisan test                          # Jalankan seluruh automated test suite (SQLite :memory:)
+vendor/bin/pint --test                    # Cek format kode standar Laravel
+php artisan sales:normalize-data          # Audit data tanggal/angka legacy (dry-run; tambah --apply untuk menerapkan)
+php artisan model:prune                   # Bersihkan permanen trash > 24 jam (terjadwal tiap jam di routes/console.php)
+```
 
 ---
 
 ## Keamanan
 
-- Password di-hash dengan bcrypt (`Hash::make()`), minimal 8 karakter + kombinasi huruf & angka
-- Proteksi CSRF di seluruh form (`@csrf` + middleware bawaan Laravel)
-- Query database 100% lewat Eloquent ORM/Query Builder — tidak ada raw SQL string concatenation, otomatis aman dari SQL Injection
-- Output ke halaman otomatis di-escape (`{{ }}` Blade), aman dari XSS
-- Rate limiting pada percobaan login (maks. 5 percobaan/menit)
-- Percobaan login gagal tercatat untuk visibilitas potensi serangan brute-force
-- Format SVG dilarang untuk foto profil (mencegah risiko script tersembunyi dalam file)
-- Otorisasi diperiksa di level route/middleware (`can:...`), bukan hanya disembunyikan di tampilan — mencegah akses langsung lewat URL
-- Checklist keamanan pra-deploy (matikan `APP_DEBUG`, aktifkan HTTPS, dsb.) didokumentasikan di SETUP.md
+- Password di-hash dengan bcrypt (`'password' => 'hashed'` cast), minimal 8 karakter kombinasi huruf & angka; tersedia ubah password mandiri & reset password oleh Admin (otomatis memutus sesi aktif).
+- Proteksi CSRF di seluruh form (`@csrf`), termasuk **logout khusus via `POST`** (mencegah CSRF logout).
+- Isolasi multi-cabang (`ORG_CODE`) bersifat **fail-closed** di [`SalesRecord::scopeForUser()`](app/Models/SalesRecord.php) dan [`DatabaseImport`](app/Imports/DatabaseImport.php) — Karyawan tanpa `ORG_CODE` otomatis mendapat 0 data dan ditolak di semua endpoint.
+- Data finansial sensitif (**HPP & Margin**) dilindungi di seluruh lapisan: UI form, panel detail, JSON [`SalesRecordResource`](app/Http/Resources/SalesRecordResource.php), endpoint `/sales-record-options`, analitik Diagram, dan file Export Excel (`DatabaseExport` & `DatabaseSummaryExport`).
+- Permission Admin granular (`delete-data`, `manage-users`, `view-activity-logs`, `view-user-logs`, `view-margin`) diperiksa via middleware `can:*` dan [`SalesRecordPolicy`](app/Policies/SalesRecordPolicy.php).
+- Rate limiting login per kombinasi `email + IP` (maks. 5 percobaan/menit) agar tidak memblokir satu jaringan kantor cabang, plus pencatatan IP & User-Agent pada login gagal.
+- Sanitasi *Excel Formula Injection* pada seluruh ekspor Excel (tetap menjaga angka negatif utuh) dan slugify nama file unduhan.
+- Upload foto profil tervalidasi `image|mimes:png,jpg,jpeg|max:2048` ke `Storage::disk('public')` dengan ekstensi berbasis MIME, nama acak (*cache-busting*), dan penghapusan otomatis foto lama.
+- Exception internal import/export dicatat ke `Log::error()` tanpa membocorkan stack trace / pesan SQL mentah ke antarmuka pengguna.
 
 ---
 
-## Keterbatasan & Rencana Pengembangan
+## Keterbatasan & Rencana Pengembangan Lanjutan
 
-Beberapa hal yang secara sadar belum dikerjakan, untuk transparansi:
-
-- Batas maksimal 5 akun Admin saat ini baru berupa **peringatan visual** di dashboard, belum benar-benar dicegah di level sistem (karena belum ada alur "promosikan user jadi admin" lewat UI — admin baru masih via `tinker`)
-- Pengajuan akses lembur bersifat **self-service** (langsung disetujui otomatis, tercatat untuk audit), belum ada alur persetujuan berjenjang dari atasan
-- Pembersihan data trash yang sudah lewat 24 jam masih berbasis *lazy purge* (saat halaman dibuka), belum pakai Laravel Task Scheduling + cron — cukup untuk skala penggunaan saat ini, tapi bisa ditingkatkan untuk deployment produksi
-- Belum ada automated testing (unit/feature test)
-- Kolom data transaksi lama (`Tanggal`, `AMMOUNT`, dst.) sengaja masih bertipe `string` demi kompatibilitas data lama — migrasi ke tipe data yang lebih akurat (`date`, `decimal`) adalah peningkatan yang bisa dilakukan terpisah
+- **Queue asynchronous untuk file Excel raksasa**: import & export sudah memakai chunked reading/batch insert dan streaming `FromQuery`, namun masih berjalan sinkron dalam 1 HTTP request — bisa ditingkatkan ke Laravel Queue Job + notifikasi progres untuk deployment produksi berskala besar.
+- **Migrasi kolom `databases` ke tipe native (`DATE` / `DECIMAL`)**: gunakan `php artisan sales:normalize-data --apply` untuk membersihkan data legacy terlebih dahulu sebelum menjalankan migrasi perubahan tipe kolom.
+- **Mode persetujuan lembur**: mendukung mode self-service maupun approval Admin melalui `ACCESS_OVERTIME_REQUIRES_APPROVAL=true` di `.env` (persetujuan dilakukan di halaman **Riwayat Akses**).
 
 ---
 
 ## Latar Belakang Proyek
 
-Visual Data awalnya dibangun sebagai proyek Praktik Kerja Lapangan (PKL) di **Kisel**, anak perusahaan **Telkomsel** yang bergerak di bidang distribusi digital, dan meraih predikat **PKL Terbaik**. Versi yang ada di repositori ini adalah hasil rombak total dari basis kode aslinya (Laravel 8), dikerjakan ulang dengan arsitektur, keamanan, dan pengalaman pengguna yang jauh lebih matang — sekaligus jadi bahan pembelajaran nyata soal migrasi framework, penanganan data produksi berskala besar, dan desain sistem multi-tenant.
+Visual Data awalnya dibangun sebagai proyek Praktik Kerja Lapangan (PKL) di **Kisel**, anak perusahaan **Telkomsel** yang bergerak di bidang distribusi digital, dan meraih predikat **PKL Terbaik**. Versi yang ada di repositori ini adalah hasil rombak total dari basis kode aslinya (Laravel 8) ke Laravel 12 dengan hardening keamanan berlapis, optimasi SQL untuk skala 200.000+ baris, arsitektur idiomatik, automated testing, dan CI pipeline.

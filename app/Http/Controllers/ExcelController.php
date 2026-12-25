@@ -24,14 +24,14 @@ class ExcelController extends Controller
 
         $user = Auth::user();
 
-        if (!$user->hasValidOrgScope()) {
+        if (! $user->hasValidOrgScope()) {
             return redirect()->route('database')->with('error', 'Akun kamu belum memiliki cabang (ORG_CODE), tidak bisa mengimport data. Hubungi Admin.');
         }
 
         $orgCode = $user->scopedOrgCode();
 
         try {
-            $import = new DatabaseImport($orgCode, enforceOrgScope: !$user->isAdmin());
+            $import = new DatabaseImport($orgCode, enforceOrgScope: ! $user->isAdmin());
             Excel::import($import, $request->file('excel_file'));
 
             if ($import->imported === 0) {
@@ -72,7 +72,7 @@ class ExcelController extends Controller
     {
         $exportType = $request->input('export_type') ?: 'semua';
 
-        if (!in_array($exportType, ['semua', 'summary'], true)) {
+        if (! in_array($exportType, ['semua', 'summary'], true)) {
             return redirect()->route('database')->with('error', 'Tipe export tidak valid. Pilih "Semua Kolom" atau "Summary".');
         }
 
@@ -86,10 +86,10 @@ class ExcelController extends Controller
             'show_all' => $request->boolean('show_all'),
         ];
 
-        $query = SalesRecord::forUser($user);
-        $data = SalesRecord::applyFilters($query, $filters, useCreatedAtDefault: true)->get();
+        $baseQuery = SalesRecord::applyFilters(SalesRecord::forUser($user), $filters, useCreatedAtDefault: true);
+        $totalRows = (clone $baseQuery)->count();
 
-        if ($data->isEmpty()) {
+        if ($totalRows === 0) {
             return redirect()->back()->with('error', 'Gagal melakukan ekspor: data tidak ditemukan (sesuai filter yang lagi aktif)');
         }
 
@@ -97,20 +97,23 @@ class ExcelController extends Controller
 
         try {
             if ($exportType === 'summary') {
-                $filename = 'summary_' . date('Y-m-d') . '.xlsx';
-                $export = new DatabaseSummaryExport($data, $includeSensitive);
+                $filename = 'summary_'.date('Y-m-d').'.xlsx';
+                $export = new DatabaseSummaryExport($baseQuery, $includeSensitive);
             } else {
-                $customerSlug = $filters['customer_name']
-                    ? Str::slug((string) $data->first()->NAMA_CUSTOMER, '_')
+                $firstCustomer = $filters['customer_name']
+                    ? (string) (clone $baseQuery)->value('NAMA_CUSTOMER')
+                    : null;
+                $customerSlug = $firstCustomer
+                    ? Str::slug($firstCustomer, '_')
                     : 'semua_data';
                 $customerSlug = $customerSlug !== '' ? Str::limit($customerSlug, 60, '') : 'data';
-                $filename = "{$customerSlug}_{$exportType}_" . date('Y-m-d') . '.xlsx';
-                $export = new DatabaseExport($data, $includeSensitive);
+                $filename = "{$customerSlug}_{$exportType}_".date('Y-m-d').'.xlsx';
+                $export = new DatabaseExport((clone $baseQuery)->orderBy('id'), $includeSensitive);
             }
 
             $keterangan = $filters['customer_name']
-                ? "Export data customer \"{$filters['customer_name']}\" ({$exportType}), {$data->count()} baris"
-                : "Export semua data ({$exportType}), {$data->count()} baris";
+                ? "Export data customer \"{$filters['customer_name']}\" ({$exportType}), {$totalRows} baris"
+                : "Export semua data ({$exportType}), {$totalRows} baris";
             // Diperbaiki: export sekarang tercatat di Log Data (satu tempat
             // sama import), bukan lagi di Log Login & Export.
             ActivityLog::record('exported', null, Auth::id(), $keterangan);

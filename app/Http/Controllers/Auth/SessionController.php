@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\UserActivityLog;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class SessionController extends Controller
@@ -28,13 +29,13 @@ class SessionController extends Controller
         if (Auth::attempt($credentials)) {
             $request->session()->regenerate();
 
-            UserActivityLog::record('login', Auth::id(), Auth::user()->name . ' login ke sistem');
+            UserActivityLog::record('login', Auth::id(), Auth::user()->name.' login ke sistem');
 
-            return redirect()->intended('/database')->with('bisalogin', Auth::user()->name . ' berhasil login');
+            return redirect()->intended('/database')->with('bisalogin', Auth::user()->name.' berhasil login');
         }
 
         $ip = $request->ip() ?? '-';
-        $ua = \Illuminate\Support\Str::limit((string) $request->userAgent(), 120);
+        $ua = Str::limit((string) $request->userAgent(), 120);
 
         UserActivityLog::record(
             'login_failed',

@@ -5,18 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Services\AccessWindow;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class UserActivityLogController extends Controller
 {
+    public function __construct(private readonly AccessWindow $accessWindow) {}
+
     public function index(Request $request): View
     {
         $showAll = $request->boolean('show_all');
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
-        if (!$showAll && !$startDate && !$endDate) {
+        if (! $showAll && ! $startDate && ! $endDate) {
             $startDate = $endDate = today()->toDateString();
         }
 
@@ -29,7 +32,6 @@ class UserActivityLogController extends Controller
             }
         };
 
-    
         $adminRoleIds = User::withTrashed()->role('admin')->pluck('id');
         $karyawanRoleIds = User::withTrashed()->role('user')->pluck('id');
 
@@ -51,14 +53,20 @@ class UserActivityLogController extends Controller
 
         // Rekap harian (selalu HARI INI, gak ikut filter tanggal di atas —
         // ini soal status "sekarang", bukan riwayat). Ngitung akun UNIK,
-        // bukan jumlah aktivitas.
-        $loginHariIni = UserActivityLog::where('action', 'login')->whereDate('created_at', today())->get();
-        $userIdUnikLoginHariIni = $loginHariIni->pluck('user_id')->filter()->unique();
+        // bukan jumlah aktivitas. Eager-loaded agar bebas N+1 query.
+        $loginHariIni = UserActivityLog::where('action', 'login')
+            ->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()])
+            ->get(['user_id', 'created_at']);
+
+        $userIdUnikLoginHariIni = $loginHariIni->pluck('user_id')->filter()->unique()->values();
+        $usersToday = $userIdUnikLoginHariIni->isEmpty()
+            ? collect()
+            : User::withTrashed()->with('roles')->whereIn('id', $userIdUnikLoginHariIni)->get()->keyBy('id');
 
         $rekapPerRole = ['admin' => 0, 'user' => 0];
         foreach ($userIdUnikLoginHariIni as $uid) {
-            $u = User::withTrashed()->find($uid);
-            if (!$u) {
+            $u = $usersToday->get($uid);
+            if (! $u) {
                 continue;
             }
             if ($u->hasRole('admin')) {
@@ -72,24 +80,41 @@ class UserActivityLogController extends Controller
 
         // "Sedang aktif" (heuristik): ada login hari ini, TAPI belum ada
         // logout SETELAH login terakhirnya.
-        $jamKerjaSelesai = today()->setTime(18, 0);
+        $jamKerjaSelesai = $this->accessWindow->workEndToday();
         $sedangAktifDiLuarJamKerja = collect();
 
-        if (now()->gt($jamKerjaSelesai) || now()->lt(today()->setTime(7, 0))) {
+        if ($userIdUnikLoginHariIni->isNotEmpty() && ! $this->accessWindow->isWithinWorkingHours()) {
+            $lastLogouts = UserActivityLog::where('action', 'logout')
+                ->whereIn('user_id', $userIdUnikLoginHariIni)
+                ->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()])
+                ->selectRaw('user_id, MAX(created_at) as last_logout')
+                ->groupBy('user_id')
+                ->pluck('last_logout', 'user_id');
+
+            $activeOvertimes = OvertimeRequest::whereIn('user_id', $userIdUnikLoginHariIni)
+                ->where('status', OvertimeRequest::STATUS_APPROVED)
+                ->where('granted_until', '>', now())
+                ->orderByDesc('granted_until')
+                ->get()
+                ->unique('user_id')
+                ->keyBy('user_id');
+
+            $latestLogins = $loginHariIni
+                ->groupBy('user_id')
+                ->map(fn ($rows) => $rows->max('created_at'));
+
             foreach ($userIdUnikLoginHariIni as $userId) {
-                $user = User::find($userId);
-                if (!$user || $user->hasRole('admin')) {
-                    continue; // admin gak kena batasan jam kerja
+                $user = $usersToday->get($userId);
+                if (! $user || $user->trashed() || $user->hasRole('admin')) {
+                    continue; // admin atau akun nonaktif gak kena batasan jam kerja
                 }
 
-                $loginTerakhir = $loginHariIni->where('user_id', $userId)->sortByDesc('created_at')->first();
-                $logoutSetelahnya = UserActivityLog::where('user_id', $userId)
-                    ->where('action', 'logout')
-                    ->where('created_at', '>', $loginTerakhir->created_at)
-                    ->exists();
+                $loginTerakhir = $latestLogins->get($userId);
+                $logoutTerakhir = $lastLogouts->get($userId);
+                $logoutSetelahnya = $logoutTerakhir && $loginTerakhir && $logoutTerakhir > $loginTerakhir;
 
-                if (!$logoutSetelahnya) {
-                    $overtime = OvertimeRequest::activeFor($user);
+                if (! $logoutSetelahnya) {
+                    $overtime = $activeOvertimes->get($userId);
                     $sedangAktifDiLuarJamKerja->push([
                         'user' => $user,
                         'auto_logout_at' => $overtime?->granted_until ?? $jamKerjaSelesai,
@@ -97,6 +122,11 @@ class UserActivityLogController extends Controller
                 }
             }
         }
+
+        $pendingOvertimes = OvertimeRequest::with('user')
+            ->where('status', OvertimeRequest::STATUS_PENDING)
+            ->latest('id')
+            ->get();
 
         return view('user-activity-log.index', [
             'adminLoginLogs' => $adminLoginLogs,
@@ -107,6 +137,7 @@ class UserActivityLogController extends Controller
             'rekapPerRole' => $rekapPerRole,
             'totalAdmin' => $totalAdmin,
             'sedangAktifDiLuarJamKerja' => $sedangAktifDiLuarJamKerja,
+            'pendingOvertimes' => $pendingOvertimes,
         ]);
     }
 }

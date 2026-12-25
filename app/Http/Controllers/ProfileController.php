@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\UserActivityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -30,7 +32,7 @@ class ProfileController extends Controller
         // gak ada yang kekirim kosong.
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $user->id,
+            'email' => 'required|email|unique:users,email,'.$user->id,
             'images' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
         ]);
 
@@ -41,7 +43,7 @@ class ProfileController extends Controller
             $oldImage = $user->image;
             $image = $request->file('images');
             $extension = $image->extension() ?: 'jpg';
-            $filename = 'profile_' . $user->id . '_' . Str::random(10) . '.' . $extension;
+            $filename = 'profile_'.$user->id.'_'.Str::random(10).'.'.$extension;
             $storedPath = Storage::disk('public')->putFileAs('profile-photos', $image, $filename);
 
             if ($storedPath) {
@@ -51,7 +53,7 @@ class ProfileController extends Controller
                     if (str_starts_with($oldImage, 'profile-photos/')) {
                         Storage::disk('public')->delete($oldImage);
                     } else {
-                        $legacyPath = public_path('images/' . basename($oldImage));
+                        $legacyPath = public_path('images/'.basename($oldImage));
                         if (File::isFile($legacyPath)) {
                             File::delete($legacyPath);
                         }
@@ -63,5 +65,26 @@ class ProfileController extends Controller
         $user->save();
 
         return redirect('/profile')->with('success', 'Profile berhasil diupdate');
+    }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+        ]);
+
+        $user = User::findOrFail(Auth::id());
+        $user->update(['password' => $validated['password']]);
+
+        $request->session()->regenerate();
+
+        UserActivityLog::record(
+            'password_changed',
+            $user->id,
+            "{$user->name} mengubah password akunnya sendiri"
+        );
+
+        return redirect()->route('profile')->with('success', 'Password berhasil diubah');
     }
 }
