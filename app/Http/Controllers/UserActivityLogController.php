@@ -95,6 +95,7 @@ class UserActivityLogController extends Controller
                 ->pluck('last_logout', 'user_id');
 
             $activeOvertimes = OvertimeRequest::whereIn('user_id', $userIdUnikLoginHariIni)
+                ->where('status', OvertimeRequest::STATUS_APPROVED)
                 ->where('granted_until', '>', now())
                 ->orderByDesc('granted_until')
                 ->get()
@@ -125,6 +126,11 @@ class UserActivityLogController extends Controller
             }
         }
 
+        $pendingOvertimes = OvertimeRequest::with('user')
+            ->where('status', OvertimeRequest::STATUS_PENDING)
+            ->latest('id')
+            ->get();
+
         return view('user-activity-log.index', [
             'adminLoginLogs' => $adminLoginLogs,
             'userLoginLogs' => $userLoginLogs,
@@ -134,6 +140,7 @@ class UserActivityLogController extends Controller
             'rekapPerRole' => $rekapPerRole,
             'totalAdmin' => $totalAdmin,
             'sedangAktifDiLuarJamKerja' => $sedangAktifDiLuarJamKerja,
+            'pendingOvertimes' => $pendingOvertimes,
         ]);
     }
 }

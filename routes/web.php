@@ -64,6 +64,11 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{id}/aktifkan', [UserManagementController::class, 'reactivate'])->name('reactivate');
         });
 
+        Route::middleware('can:manage-users')->group(function () {
+            Route::post('/lembur/{overtime}/setujui', [OvertimeController::class, 'approve'])->name('overtime.approve');
+            Route::post('/lembur/{overtime}/tolak', [OvertimeController::class, 'reject'])->name('overtime.reject');
+        });
+
         Route::get('/diagram', [DiagramController::class, 'diagram'])->name('diagram');
 
         Route::get('/profile', [ProfileController::class, 'profile'])->name('profile');
