@@ -172,15 +172,7 @@ class SalesRecordController extends Controller
 
     public function trash(Request $request): View
     {
-        $kadaluarsa = SalesRecord::onlyTrashed()
-            ->where('deleted_at', '<', now()->subDay())
-            ->get();
-
-        foreach ($kadaluarsa as $item) {
-            ActivityLog::record('deleted', $item->id, null, "Data #{$item->id} (customer: {$item->NAMA_CUSTOMER}) dihapus permanen otomatis setelah 24 jam di trash");
-        }
-
-        SalesRecord::onlyTrashed()->where('deleted_at', '<', now()->subDay())->forceDelete();
+        SalesRecord::purgeExpiredTrash();
 
         $showAll = $request->boolean('show_all');
         $startDate = $request->input('start_date');

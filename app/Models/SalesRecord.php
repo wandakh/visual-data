@@ -2,23 +2,72 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sebelumnya: App\Models\Database (nama model yang membingungkan, mirip nama
  * konsep bawaan PHP/Laravel). Sekarang jadi SalesRecord, tabel tetap `databases`
  * supaya kompatibel dengan data lama.
  *
- * Sekarang pakai SoftDeletes: hapus data gak lagi permanen, cuma ditandain
- * deleted_at, bisa dipulihin lewat halaman "Data Terhapus".
+ * Sekarang pakai SoftDeletes + Prunable: hapus data gak lagi permanen, cuma
+ * ditandain deleted_at, bisa dipulihin dalam 24 jam lewat halaman "Data Terhapus",
+ * lalu dibersihkan otomatis lewat `model:prune` (dan fallback transaction-safe).
  */
 class SalesRecord extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, Prunable, SoftDeletes;
 
     protected $table = 'databases';
+
+    public function prunable(): Builder
+    {
+        return static::onlyTrashed()->where('deleted_at', '<', now()->subDay());
+    }
+
+    protected function pruning(): void
+    {
+        ActivityLog::record(
+            'deleted',
+            $this->id,
+            null,
+            "Data #{$this->id} (customer: {$this->NAMA_CUSTOMER}) dihapus permanen otomatis setelah 24 jam di trash"
+        );
+    }
+
+    /**
+     * Fallback purge bebas race-condition & N+1 (menghapus tepat ID yang
+     * dicatat ke ActivityLog dalam 1 transaksi DB).
+     */
+    public static function purgeExpiredTrash(): int
+    {
+        return DB::transaction(function () {
+            $expired = static::onlyTrashed()
+                ->where('deleted_at', '<', now()->subDay())
+                ->get(['id', 'NAMA_CUSTOMER']);
+
+            if ($expired->isEmpty()) {
+                return 0;
+            }
+
+            $now = now();
+            ActivityLog::insert($expired->map(fn ($item) => [
+                'user_id' => null,
+                'action' => 'deleted',
+                'subject_id' => $item->id,
+                'description' => "Data #{$item->id} (customer: {$item->NAMA_CUSTOMER}) dihapus permanen otomatis setelah 24 jam di trash",
+                'created_at' => $now,
+            ])->all());
+
+            return static::onlyTrashed()
+                ->whereIn('id', $expired->pluck('id'))
+                ->forceDelete();
+        });
+    }
 
     public const ALASAN_HAPUS = [
         'salah_ketik' => 'Salah ketik/input',
