@@ -61,22 +61,51 @@ class SalesRecord extends Model
     }
 
     /**
+     * Ekspresi SQL aman untuk casting kolom angka yang masih bertipe string,
+     * kompatibel dengan MySQL/MariaDB strict mode maupun SQLite (testing).
+     */
+    public static function numericSqlExpr(string $column): string
+    {
+        $driver = static::query()->getConnection()->getDriverName();
+        $castType = $driver === 'sqlite' ? 'REAL' : 'DECIMAL(20, 2)';
+
+        return "CAST(COALESCE(NULLIF(TRIM({$column}), ''), '0') AS {$castType})";
+    }
+
+    /**
+     * Ekspresi SQL portabel untuk mengambil prefix tanggal ('YYYY-MM-DD') atau
+     * tahun ('YYYY') dari kolom Tanggal (string) di MySQL maupun SQLite.
+     */
+    public static function dateDaySqlExpr(string $column = 'Tanggal'): string
+    {
+        return "SUBSTR({$column}, 1, 10)";
+    }
+
+    public static function dateYearSqlExpr(string $column = 'Tanggal'): string
+    {
+        return "SUBSTR({$column}, 1, 4)";
+    }
+
+    /**
      * Filter dipakai bareng-bareng oleh Dashboard (tampilan) dan Export
      * Excel, supaya export SELALU ikut apa yang lagi difilter di layar
      * (sebelumnya export punya filter sendiri yang gak nyambung).
+     *
+     * Menggunakan range predicate (bukan whereDate / DATE()) supaya B-tree
+     * index pada created_at & Tanggal tetap terpakai di skala 200k+ baris.
      */
     public static function applyFilters($query, array $filters, bool $useCreatedAtDefault = false)
     {
         $adaFilterTanggalEksplisit = !empty($filters['start_date']) || !empty($filters['end_date']);
 
         if ($useCreatedAtDefault && empty($filters['show_all']) && !$adaFilterTanggalEksplisit) {
-            $query->whereDate('created_at', today());
+            $query->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()]);
         } else {
             if (!empty($filters['start_date'])) {
-                $query->whereDate('Tanggal', '>=', $filters['start_date']);
+                $query->where('Tanggal', '>=', $filters['start_date']);
             }
             if (!empty($filters['end_date'])) {
-                $query->whereDate('Tanggal', '<=', $filters['end_date']);
+                $query->where('Tanggal', '<=', $filters['end_date'] . ' 23:59:59');
             }
         }
 

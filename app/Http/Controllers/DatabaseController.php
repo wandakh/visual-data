@@ -37,15 +37,17 @@ class DatabaseController extends Controller
 
         $data = $query->orderBy('id')->paginate($perPage)->withQueryString();
 
-        // Card statistik — dihitung dari scope filter yang SAMA kayak tabel
-        // di bawahnya (bukan dari keseluruhan tabel), biar konsisten.
-        $statsQuery = SalesRecord::applyFilters($baseQuery(), $filters, useCreatedAtDefault: true);
-        $semuaDataTerfilter = $statsQuery->get(['AMMOUNT', 'HARGA_JUAL', 'NAMA_CUSTOMER']);
+        // Card statistik — dihitung langsung via agregasi SQL di scope filter
+        // yang SAMA (tidak memuat ratusan ribu baris ke RAM PHP).
+        $hargaJualExpr = SalesRecord::numericSqlExpr('HARGA_JUAL');
+        $statsRow = SalesRecord::applyFilters($baseQuery(), $filters, useCreatedAtDefault: true)
+            ->selectRaw("COUNT(*) as total_transaksi, COALESCE(SUM({$hargaJualExpr}), 0) as total_pendapatan, COUNT(DISTINCT NAMA_CUSTOMER) as total_customer")
+            ->first();
 
         $stats = [
-            'total_transaksi' => $semuaDataTerfilter->count(),
-            'total_pendapatan' => $semuaDataTerfilter->sum(fn ($r) => (float) $r->HARGA_JUAL),
-            'total_customer' => $semuaDataTerfilter->pluck('NAMA_CUSTOMER')->unique()->count(),
+            'total_transaksi' => (int) ($statsRow->total_transaksi ?? 0),
+            'total_pendapatan' => (float) ($statsRow->total_pendapatan ?? 0),
+            'total_customer' => (int) ($statsRow->total_customer ?? 0),
         ];
 
         $defaultHariIni = !$showAll && !$filters['start_date'] && !$filters['end_date'];
