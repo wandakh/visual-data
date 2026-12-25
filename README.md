@@ -1,3 +1,12 @@
+---
+title: Visual Data
+emoji: 📊
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 7860
+---
+
 # Visual Data — Sales Monitoring & Multi-Branch Analytics System
 
 Sistem monitoring penjualan internal berbasis web, dibangun untuk mengelola dan menganalisis ratusan ribu baris data transaksi lintas cabang, dengan kontrol akses berbasis peran dan cabang (ORG_CODE), audit trail penuh, dan dashboard analitik yang berbeda untuk setiap level pengguna.
@@ -235,21 +244,23 @@ Jika memakai opsi **"Jalankan di background (queue)"** saat import Excel dan `QU
 php artisan queue:work --tries=1 --timeout=600
 ```
 
-### Deployment Cepat (Render Docker + Clever Cloud / TiDB Cloud MySQL)
-Repositori ini menyertakan [`Dockerfile`](Dockerfile) (multi-stage Node 22 + PHP 8.3 Apache), [`docker/entrypoint.sh`](docker/entrypoint.sh), dan [`Procfile`](Procfile):
+### Deployment Cepat (Hugging Face Spaces / Render Docker + Clever Cloud / TiDB Cloud MySQL)
+Repositori ini menyertakan [`Dockerfile`](Dockerfile) (multi-stage Node 22 + PHP 8.3 Apache, mendukung non-root UID 1000 & port `7860`/`$PORT`), [`docker/entrypoint.sh`](docker/entrypoint.sh), dan [`Procfile`](Procfile):
 
-1. **Buat Database MySQL gratis** di **Clever Cloud** (add-on MySQL) atau **TiDB Cloud Serverless** (5GB gratis), lalu catat `HOST`, `PORT`, `DATABASE`, `USERNAME`, dan `PASSWORD`.
-2. **Buat Web Service di Render**:
-   - Hubungkan repo GitHub ini, pilih branch `rombak-v12`, Runtime **Docker**, Instance **Free**, Health Check Path `/up`.
-   - Tambahkan Environment Variables berikut:
-     - `APP_NAME=Visual Data`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=Asia/Jakarta`
-     - `APP_KEY=` *(generate lewat `php artisan key:generate --show`)*
-     - `APP_URL=https://<nama-service>.onrender.com`
-     - `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
-     - *(Khusus TiDB Cloud / MySQL SSL)* `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt`
-     - `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=sync` *(pakai `database` jika menjalankan worker terpisah)*
-     - `SEED_DEMO_DATA=true` *(opsional: otomatis menjalankan `DemoSeeder` secara idempotent saat boot pertama untuk portfolio/demo)*
-3. Deploy — container otomatis build aset Vite, menjalankan `php artisan migrate --force`, dan mengisi data demo bila `SEED_DEMO_DATA=true`.
+1. **Buat Database MySQL gratis** di **Clever Cloud** (add-on MySQL DEV Free) atau **TiDB Cloud Serverless** (5GB gratis), lalu catat `HOST`, `PORT`, `DATABASE`, `USERNAME`, dan `PASSWORD`.
+2. **Opsi Gratis Tanpa Kartu Kredit — Hugging Face Spaces (Docker, 2 vCPU / 16GB RAM)**:
+   - Buat Space baru di `huggingface.co/new-space` → SDK **Docker (Blank)** → Visibility **Public**.
+   - Masuk **Settings → Variables and secrets**, tambahkan:
+     - **Variables:** `APP_NAME=Visual Data`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=Asia/Jakarta`, `APP_URL=https://<username>-<space-name>.hf.space`, `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `SESSION_DRIVER=database`, `SESSION_SAME_SITE=none`, `SESSION_SECURE_COOKIE=true`, `CACHE_STORE=database`, `QUEUE_CONNECTION=sync`, `SEED_DEMO_DATA=true`
+     - **Secrets:** `APP_KEY` *(dari `php artisan key:generate --show`)* dan `DB_PASSWORD`
+     - *(Khusus TiDB Cloud / MySQL SSL)* tambahkan variable `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt`
+   - Push branch `rombak-v12` ke repo Hugging Face Space:
+     ```bash
+     git remote add hf https://huggingface.co/spaces/<username>/<space-name>
+     git push hf rombak-v12:main --force
+     ```
+3. **Alternatif — Render Web Service (Docker)**: hubungkan repo GitHub branch `rombak-v12`, Runtime **Docker**, Health Check Path `/up`, dan masukkan daftar Environment Variables yang sama (dengan `APP_URL=https://<nama-service>.onrender.com`).
+4. Container otomatis build aset Vite, menjalankan `php artisan migrate --force`, dan mengisi data demo secara idempotent bila `SEED_DEMO_DATA=true`.
 
 ### Menjalankan Test & Utilitas
 ```bash

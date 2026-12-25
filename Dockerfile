@@ -12,7 +12,7 @@ COPY public/ ./public/
 
 RUN npm run build
 
-# Stage 2: Production PHP 8.3 + Apache runtime
+# Stage 2: Production PHP 8.3 + Apache runtime (supports root & non-root UID 1000)
 FROM php:8.3-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -35,6 +35,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xml \
         zip \
     && a2enmod rewrite headers \
+    && echo "ServerName localhost" > /etc/apache2/conf-available/servername.conf \
+    && a2enconf servername \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -49,13 +51,16 @@ COPY --from=frontend /app/public/build ./public/build
 
 RUN composer dump-autoload --optimize --no-dev \
     && php artisan package:discover --ansi \
-    && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs storage/app/public storage/app/private/imports \
-    && chown -R www-data:www-data storage bootstrap/cache
+    && rm -f public/storage \
+    && php artisan storage:link \
+    && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs storage/app/public storage/app/private/imports bootstrap/cache /var/run/apache2 /var/lock/apache2 /var/log/apache2 \
+    && chmod -R 777 storage bootstrap/cache /var/run/apache2 /var/lock/apache2 /var/log/apache2 \
+    && chmod 666 /etc/apache2/ports.conf /etc/apache2/sites-available/000-default.conf
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-visual-data.ini
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
-EXPOSE 10000
+EXPOSE 7860
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

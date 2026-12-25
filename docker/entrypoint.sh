@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT="${PORT:-10000}"
+# Default 7860 untuk Hugging Face Spaces; Render/Railway otomatis override via $PORT
+PORT="${PORT:-7860}"
 
-# Konfigurasi Apache untuk listen di PORT dari Render/PaaS dan serve folder public/
+# Konfigurasi Apache untuk listen di PORT dan serve folder public/
 cat > /etc/apache2/ports.conf <<EOF
 Listen ${PORT}
 EOF
@@ -24,13 +25,16 @@ cat > /etc/apache2/sites-available/000-default.conf <<EOF
 </VirtualHost>
 EOF
 
-# Pastikan direktori storage & permission selalu siap
+# Pastikan direktori storage selalu siap (hanya chown jika berjalan sebagai root)
 mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs storage/app/public storage/app/private/imports
-chown -R www-data:www-data storage bootstrap/cache
+if [ "$(id -u)" -eq 0 ]; then
+    chown -R www-data:www-data storage bootstrap/cache
+fi
 
-# Symlink public/storage untuk foto profil
-rm -f public/storage
-php artisan storage:link || true
+# Pastikan symlink public/storage tersedia
+if [ ! -L public/storage ]; then
+    php artisan storage:link || true
+fi
 
 # Cache konfigurasi & view Laravel untuk performa produksi
 # (route:cache sengaja dilewati karena routes/api.php masih memiliki closure bawaan Laravel)
