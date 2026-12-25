@@ -9,12 +9,6 @@
     @if (session('loginError'))
         <div class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{{ session('loginError') }}</div>
     @endif
-    @if (session('middleware'))
-        <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">{{ session('middleware') }}</div>
-    @endif
-    @if (session('guest'))
-        <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">{{ session('guest') }}</div>
-    @endif
 
     <form action="/sesi/login" method="POST" class="space-y-4">
         @csrf

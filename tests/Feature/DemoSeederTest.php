@@ -49,5 +49,13 @@ class DemoSeederTest extends TestCase
             ->assertOk()
             ->assertSee('Anomali Margin Negatif')
             ->assertSee('Perbandingan Bulanan (MoM)');
+
+        // Riwayat Sistem menampilkan log demo (created, imported, exported).
+        $this->actingAs($admin)
+            ->get(route('activity-log'))
+            ->assertOk()
+            ->assertSee('Import demo 248 baris')
+            ->assertSee('Tambah transaksi cabang JKT')
+            ->assertSee('Export ringkasan penjualan cabang BDG');
     }
 }

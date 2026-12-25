@@ -308,9 +308,9 @@ class DemoSeeder extends Seeder
     private function seedSampleLogs(User $admin, User $karyawanJkt, User $karyawanBdg): void
     {
         if (ActivityLog::where('description', 'like', self::DEMO_MARKER.'%')->doesntExist()) {
-            ActivityLog::record('import', null, $admin->id, self::DEMO_MARKER.' Import demo 248 baris data transaksi multi-cabang (JKT, BDG, SBY, MDN).');
-            ActivityLog::record('create', null, $karyawanJkt->id, self::DEMO_MARKER.' Tambah transaksi cabang JKT untuk PT Nusantara Digital Jaya.');
-            ActivityLog::record('export', null, $karyawanBdg->id, self::DEMO_MARKER.' Export ringkasan penjualan cabang BDG (bulan berjalan).');
+            ActivityLog::record('imported', null, $admin->id, self::DEMO_MARKER.' Import demo 248 baris data transaksi multi-cabang (JKT, BDG, SBY, MDN).');
+            ActivityLog::record('created', null, $karyawanJkt->id, self::DEMO_MARKER.' Tambah transaksi cabang JKT untuk PT Nusantara Digital Jaya.');
+            ActivityLog::record('exported', null, $karyawanBdg->id, self::DEMO_MARKER.' Export ringkasan penjualan cabang BDG (bulan berjalan).');
         }
 
         if (UserActivityLog::where('description', 'like', self::DEMO_MARKER.'%')->doesntExist()) {

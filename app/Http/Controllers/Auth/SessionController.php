@@ -31,7 +31,7 @@ class SessionController extends Controller
 
             UserActivityLog::record('login', Auth::id(), Auth::user()->name.' login ke sistem');
 
-            return redirect()->intended('/database')->with('bisalogin', Auth::user()->name.' berhasil login');
+            return redirect()->intended('/database')->with('success', Auth::user()->name.' berhasil login');
         }
 
         $ip = $request->ip() ?? '-';
