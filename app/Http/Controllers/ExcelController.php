@@ -70,11 +70,12 @@ class ExcelController extends Controller
 
     public function export(Request $request)
     {
-        $validated = $request->validate([
-            'export_type' => 'nullable|in:semua,summary',
-        ]);
+        $exportType = $request->input('export_type') ?: 'semua';
 
-        $exportType = $validated['export_type'] ?? 'semua';
+        if (!in_array($exportType, ['semua', 'summary'], true)) {
+            return redirect()->route('database')->with('error', 'Tipe export tidak valid. Pilih "Semua Kolom" atau "Summary".');
+        }
+
         $user = Auth::user();
 
         $filters = [

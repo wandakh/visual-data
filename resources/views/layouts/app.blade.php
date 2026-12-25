@@ -38,7 +38,10 @@
                             const form = document.querySelector('form[data-autosave]');
                             if (form) {
                                 const data = {};
-                                new FormData(form).forEach((value, key) => data[key] = value);
+                                new FormData(form).forEach((value, key) => {
+                                    if (key === '_token' || key === '_method') return;
+                                    data[key] = value;
+                                });
                                 localStorage.setItem('autosave:' + form.dataset.autosave + ':{{ auth()->id() }}', JSON.stringify(data));
                             }
                             document.getElementById('auto-logout-form')?.submit();

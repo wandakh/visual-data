@@ -18,7 +18,9 @@ class DatabaseController extends Controller
         $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
             ->select('NAMA_CUSTOMER')->distinct()->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
 
-        $perPage = (int) $request->input('per_page', 10);
+        $allowedPerPage = [5, 10, 20, 50, 100];
+        $requestedPerPage = (int) $request->input('per_page', 10);
+        $perPage = in_array($requestedPerPage, $allowedPerPage, true) ? $requestedPerPage : 10;
         $showAll = $request->boolean('show_all');
 
         $filters = [

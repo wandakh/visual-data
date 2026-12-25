@@ -30,8 +30,8 @@ class UserActivityLogController extends Controller
         };
 
     
-        $adminRoleIds = User::role('admin')->pluck('id');
-        $karyawanRoleIds = User::role('user')->pluck('id');
+        $adminRoleIds = User::withTrashed()->role('admin')->pluck('id');
+        $karyawanRoleIds = User::withTrashed()->role('user')->pluck('id');
 
         $adminLoginLogsQuery = UserActivityLog::with('user')
             ->whereIn('action', ['login', 'logout'])
@@ -57,7 +57,7 @@ class UserActivityLogController extends Controller
 
         $rekapPerRole = ['admin' => 0, 'user' => 0];
         foreach ($userIdUnikLoginHariIni as $uid) {
-            $u = User::find($uid);
+            $u = User::withTrashed()->find($uid);
             if (!$u) {
                 continue;
             }

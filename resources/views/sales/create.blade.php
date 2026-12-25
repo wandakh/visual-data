@@ -13,13 +13,21 @@
     <div x-data="{
             draft: null,
             init() {
-                const saved = localStorage.getItem('autosave:tambah-data:{{ auth()->id() }}');
-                if (saved) this.draft = JSON.parse(saved);
+                const key = 'autosave:tambah-data:{{ auth()->id() }}';
+                const saved = localStorage.getItem(key);
+                if (saved) {
+                    try {
+                        this.draft = JSON.parse(saved);
+                    } catch {
+                        localStorage.removeItem(key);
+                    }
+                }
             },
             pulihkan() {
                 const form = document.querySelector('form[data-autosave=\'tambah-data\']');
                 Object.entries(this.draft).forEach(([key, value]) => {
-                    const field = form.querySelector(`[name=\'${key}\']`);
+                    if (key === '_token' || key === '_method') return;
+                    const field = form.querySelector(`[name='${CSS.escape(key)}']`);
                     if (field) {
                         field.value = value;
                         // Dispatch event 'input' biar x-model Alpine (dipakai
