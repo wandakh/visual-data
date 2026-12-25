@@ -9,6 +9,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SalesRecordController;
 use App\Http\Controllers\UserActivityLogController;
 use App\Http\Controllers\UserManagementController;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Route;
 | Diperbaiki: gak ada lagi route registrasi publik (/sesi/register,
 | /sesi/create). Akun sekarang cuma dibuat Admin lewat /kelola-user.
 */
+
+Route::get('/health', fn () => response('ok', 200))->withoutMiddleware([StartSession::class]);
 
 Route::middleware(['auth'])->group(function () {
     Route::post('/sesi/logout', [SessionController::class, 'logout'])->name('sesi.logout');
