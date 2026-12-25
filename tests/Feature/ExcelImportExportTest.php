@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Exports\DatabaseExport;
 use App\Exports\DatabaseSummaryExport;
+use App\Jobs\ProcessSalesImportJob;
+use App\Models\ImportJob;
 use App\Models\SalesRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
@@ -137,5 +141,73 @@ class ExcelImportExportTest extends TestCase
             'NAMA_CUSTOMER' => 'PT Tanggal Dash',
             'Tanggal' => '2026-12-25',
         ]);
+    }
+
+    public function test_duplicate_file_hash_is_blocked_unless_allow_duplicate_is_checked(): void
+    {
+        $admin = $this->createAdmin();
+        $csv = $this->sampleCsvContent();
+
+        $file1 = UploadedFile::fake()->createWithContent('sales.csv', $csv);
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $file1])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('databases', 2);
+
+        // Identical file rejected by default
+        $file2 = UploadedFile::fake()->createWithContent('sales_copy.csv', $csv);
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $file2])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseCount('databases', 2);
+
+        // Allowed when allow_duplicate=1
+        $file3 = UploadedFile::fake()->createWithContent('sales_copy2.csv', $csv);
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $file3, 'allow_duplicate' => '1'])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('databases', 4);
+    }
+
+    public function test_background_import_dispatches_job_and_executes_with_status_tracking(): void
+    {
+        Queue::fake();
+
+        $admin = $this->createAdmin();
+        $file = UploadedFile::fake()->createWithContent('queued.csv', $this->sampleCsvContent());
+
+        $this->actingAs($admin)
+            ->post('/database-import', [
+                'excel_file' => $file,
+                'run_in_background' => '1',
+            ])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $importJob = ImportJob::firstOrFail();
+        $this->assertSame(ImportJob::STATUS_PENDING, $importJob->status);
+        Queue::assertPushed(ProcessSalesImportJob::class, fn ($job) => $job->importJobId === $importJob->id);
+
+        // Execute job synchronously to verify end-to-end processing & cleanup
+        (new ProcessSalesImportJob($importJob->id))->handle();
+
+        $importJob->refresh();
+        $this->assertSame(ImportJob::STATUS_COMPLETED, $importJob->status);
+        $this->assertSame(2, $importJob->imported_rows);
+        $this->assertDatabaseCount('databases', 2);
+        $this->assertFalse(Storage::disk('local')->exists($importJob->stored_path));
+
+        // Status JSON endpoint returns latest job
+        $this->actingAs($admin)
+            ->getJson(route('database.import.status'))
+            ->assertOk()
+            ->assertJsonPath('job.status', 'completed')
+            ->assertJsonPath('job.imported_rows', 2);
     }
 }

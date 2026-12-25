@@ -6,6 +6,7 @@ use App\Http\Requests\StoreSalesRecordRequest;
 use App\Http\Requests\UpdateSalesRecordRequest;
 use App\Http\Resources\SalesRecordResource;
 use App\Models\ActivityLog;
+use App\Models\ImportJob;
 use App\Models\SalesRecord;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -61,6 +62,14 @@ class SalesRecordController extends Controller
 
         $defaultHariIni = ! $showAll && ! $filters['start_date'] && ! $filters['end_date'];
 
+        $latestImportJob = ImportJob::where('user_id', $user->id)
+            ->where(function ($q) {
+                $q->whereIn('status', [ImportJob::STATUS_PENDING, ImportJob::STATUS_PROCESSING])
+                    ->orWhere('finished_at', '>=', now()->subMinutes(10));
+            })
+            ->latest('id')
+            ->first();
+
         return view('sales.index', [
             'data' => $data,
             'dropdown' => $dropdown,
@@ -69,6 +78,7 @@ class SalesRecordController extends Controller
             'showAll' => $showAll,
             'filterActive' => $defaultHariIni,
             'stats' => $stats,
+            'latestImportJob' => $latestImportJob,
         ]);
     }
 

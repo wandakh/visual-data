@@ -25,6 +25,65 @@
         </div>
     </div>
 
+    @if (!empty($latestImportJob))
+        <div
+            x-data="{
+                dismissed: false,
+                job: @js([
+                    'id' => $latestImportJob->id,
+                    'filename' => $latestImportJob->original_filename,
+                    'status' => $latestImportJob->status,
+                    'message' => $latestImportJob->message,
+                    'finished_at' => $latestImportJob->finished_at?->format('H:i:s'),
+                ]),
+                timer: null,
+                init() {
+                    if (this.isRunning()) {
+                        this.timer = setInterval(() => this.poll(), 3000);
+                    }
+                },
+                isRunning() {
+                    return this.job && (this.job.status === 'pending' || this.job.status === 'processing');
+                },
+                async poll() {
+                    try {
+                        const res = await fetch('{{ route('database.import.status') }}');
+                        const data = await res.json();
+                        if (data.job) {
+                            this.job = data.job;
+                            if (!this.isRunning() && this.timer) {
+                                clearInterval(this.timer);
+                                this.timer = null;
+                            }
+                        }
+                    } catch {}
+                }
+            }"
+            x-show="!dismissed"
+            x-cloak
+            class="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm shadow-sm ring-1"
+            :class="{
+                'bg-indigo-50 text-indigo-800 ring-indigo-200': job.status === 'pending' || job.status === 'processing',
+                'bg-emerald-50 text-emerald-800 ring-emerald-200': job.status === 'completed',
+                'bg-red-50 text-red-800 ring-red-200': job.status === 'failed'
+            }"
+        >
+            <div class="flex items-center gap-3">
+                <span x-show="isRunning()" class="h-2.5 w-2.5 animate-ping rounded-full bg-indigo-500"></span>
+                <div>
+                    <p class="font-semibold">
+                        Import Excel: <span x-text="job.filename"></span>
+                        <span class="ml-1 rounded-full bg-white/70 px-2 py-0.5 text-[11px] uppercase" x-text="job.status"></span>
+                    </p>
+                    <p class="text-xs opacity-90" x-text="job.message || 'Sedang memproses...'"></p>
+                </div>
+            </div>
+            <button type="button" @click="dismissed = true" class="rounded-lg p-1 opacity-60 hover:opacity-100">
+                @include('partials.icon', ['name' => 'x-mark', 'class' => 'h-4 w-4'])
+            </button>
+        </div>
+    @endif
+
     <!-- Kartu statistik -->
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 transition hover:shadow-md">

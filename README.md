@@ -17,7 +17,7 @@ Proyek ini awalnya dikembangkan sebagai proyek Praktik Kerja Lapangan (PKL) untu
 - [Skema Database (Ringkas)](#skema-database-ringkas)
 - [Instalasi & Menjalankan Proyek](#instalasi--menjalankan-proyek)
 - [Keamanan](#keamanan)
-- [Keterbatasan & Rencana Pengembangan](#keterbatasan--rencana-pengembangan)
+- [Catatan Operasional & Konfigurasi Lanjutan](#catatan-operasional--konfigurasi-lanjutan)
 - [Latar Belakang Proyek](#latar-belakang-proyek)
 
 ---
@@ -48,21 +48,24 @@ Visual Data mengelola data transaksi penjualan (customer, produk, harga, margin,
 - Widget rekap jumlah penghapusan per kategori alasan
 
 ### Import & Export Excel
-- Import mendukung file besar (hingga 100MB / ratusan ribu baris) lewat **chunked reading + batch insert**, mencegah timeout dan kehabisan memori
-- Pembacaan kolom berbasis **nama header** (bukan posisi), dengan beberapa alias per kolom — tahan terhadap variasi urutan/format file sumber
+- Import mendukung file besar (hingga 100MB / ratusan ribu baris) lewat **chunked reading + batch insert**, dengan pilihan mode sinkron maupun **background queue** (`ProcessSalesImportJob`) + banner progres *live-polling* di Dashboard
+- **Proteksi file duplikat berbasis SHA-256** — mencegah file yang sama persis ter-import dua kali secara tidak sengaja (tersedia opsi override bila memang disengaja)
+- Pembacaan kolom berbasis **nama header** (bukan posisi), dengan beberapa alias per kolom — tahan terhadap variasi urutan/format file sumber, termasuk parsing tanggal Indonesia (`DD/MM/YYYY`)
 - Laporan hasil import yang jelas: jumlah baris berhasil, dilewati, dan ditolak (termasuk penolakan otomatis untuk baris yang `ORG_CODE`-nya bukan milik cabang karyawan yang mengimpor)
-- Export "Semua Kolom" vs "Summary" (rekap agregat per customer) dengan struktur kolom yang benar-benar berbeda
+- Export "Semua Kolom" vs "Summary" (rekap agregat per customer) menggunakan **streaming `FromQuery`** agar tetap hemat memori pada skala ratusan ribu baris
 - Export otomatis mengikuti filter yang sedang aktif di layar (tanggal, pencarian, dsb.)
 
 ### Analitik & Diagram (Berbeda per Peran)
 | Admin (Helicopter View) | Karyawan (Fokus Cabang) |
 |---|---|
+| Perbandingan **Month-over-Month (MoM)**: Pendapatan, Margin, & Transaksi vs bulan sebelumnya | Perbandingan **Month-over-Month (MoM)**: Pendapatan & Transaksi cabang vs bulan sebelumnya |
+| **Deteksi Anomali Margin Negatif** (daftar top 10 transaksi merugi `Margin_INPPN < 0`) | — |
 | Tren Pendapatan vs Keuntungan (line chart 2 seri) | Tren Transaksi Harian (jumlah transaksi saja) |
 | Top Performa Cabang (bar chart) | — |
 | Top Customer **Global** lintas cabang | Top Customer **Cabang sendiri** |
 | Komposisi Penjualan per Tipe Produk (donut) | Produk Terlaris Cabang (donut) |
 
-Data margin/keuntungan **tidak pernah dihitung atau dikirim** ke tampilan Karyawan — bukan cuma disembunyikan di CSS, tapi memang tidak ada di response server.
+Data margin/keuntungan (termasuk panel anomali margin negatif) **tidak pernah dihitung atau dikirim** ke tampilan Karyawan — bukan cuma disembunyikan di CSS, tapi memang tidak ada di response server.
 
 ### Manajemen User & Multi-Cabang
 - Tidak ada pendaftaran akun publik — akun hanya dibuat oleh Admin lewat halaman "Kelola User"
@@ -142,29 +145,31 @@ app/
   Http/Middleware/        RestrictAccessHours (jam operasional berbasis AccessWindow)
   Http/Requests/          SalesRecordRequest, StoreSalesRecordRequest, UpdateSalesRecordRequest
   Http/Resources/         SalesRecordResource (menyembunyikan HPP/Margin secara kondisional)
-  Models/                 SalesRecord (SoftDeletes + Prunable), User, ActivityLog,
-                          UserActivityLog, OvertimeRequest
+  Jobs/                   ProcessSalesImportJob (background queue Excel import)
+  Models/                 SalesRecord (SoftDeletes + Prunable), User, ImportJob,
+                          ActivityLog, UserActivityLog, OvertimeRequest
   Policies/               SalesRecordPolicy (otorisasi cabang & permission)
   Services/               AccessWindow (single source of truth jam kerja & lembur)
 config/
   access.php              Konfigurasi jam operasional, peringatan auto-logout & mode lembur
 database/
   factories/              UserFactory, SalesRecordFactory, OvertimeRequestFactory
-  migrations/             Riwayat skema + composite indexes untuk skala 200k+ baris
-  seeders/                DatabaseSeeder, RoleSeeder (role & permission granular)
+  migrations/             Riwayat skema, composite indexes (200k+ baris), & tabel import_jobs
+  seeders/                DatabaseSeeder, RoleSeeder, DemoSeeder (showcase multi-cabang)
 resources/
   views/
-    sales/                Dashboard, form tambah/edit (auto-save draft), diagram, trash
+    sales/                Dashboard (+ live import banner), form tambah/edit, diagram (MoM + anomali), trash
     activity-log/         Log Data
     user-activity-log/    Log Login & antrean persetujuan lembur
     user-management/      Kelola User (buat, ubah role/cabang, reset password, nonaktifkan)
     profile/              Profil, upload foto aman, & ubah password mandiri
-    partials/             Komponen reusable (modal, ikon SVG, empty state, badge filter, dll.)
+    partials/             Komponen reusable (modal import queue, ikon SVG, empty state, dll.)
 routes/
   web.php                 Route dengan middleware auth/guest bawaan, jamAkses, & can:*
   console.php             Jadwal hourly `model:prune` untuk pembersihan trash > 24 jam
-tests/Feature/            49 Feature Tests (350+ assertions): multi-tenant, margin, auth,
-                          jam kerja/lembur, trash, Excel, diagram, dan manajemen akun
+tests/Feature/            52+ Feature Tests (390+ assertions): multi-tenant, margin, auth,
+                          jam kerja/lembur, trash, Excel queue/hash, diagram MoM, & DemoSeeder
+Procfile                  Konfigurasi web + queue worker untuk Railway / Render / PaaS
 .github/workflows/ci.yml  GitHub Actions CI (Laravel Pint + PHPUnit)
 ```
 
@@ -176,6 +181,7 @@ tests/Feature/            49 Feature Tests (350+ assertions): multi-tenant, marg
 |---|---|
 | `users` | Akun, dengan `org_code` (cabang) dan `soft delete` untuk nonaktifkan akun |
 | `databases` | Data transaksi penjualan (24 kolom), composite indexes, `soft delete` + `deleted_reason` |
+| `import_jobs` | Pelacakan status background import (`queued`/`processing`/`completed`/`failed`) & SHA-256 hash file |
 | `activity_logs` | Log perubahan data (create/update/delete/restore/import/export) |
 | `user_activity_logs` | Log login/logout/percobaan gagal (IP & UA), lembur, & manajemen akun |
 | `overtime_requests` | Riwayat pengajuan lembur (`pending`/`approved`/`rejected`) + reviewer |
@@ -202,11 +208,38 @@ npm run build
 php artisan serve
 ```
 
-### Membuat Akun Admin Pertama
+### Mode Demo Cepat (Untuk Showcase / Uji Coba Lokal)
+Ingin langsung mencoba dashboard multi-cabang, perbandingan MoM, deteksi anomali margin negatif, trash, dan log tanpa menyiapkan file Excel? Jalankan [`DemoSeeder`](database/seeders/DemoSeeder.php) (aman dijalankan berulang / *idempotent*):
+
 ```bash
-php artisan tinker --execute='tap(App\Models\User::create(["name" => "Admin", "email" => "admin@example.com", "password" => "Password123"]))->assignRole("admin");'
+php artisan db:seed --class=DemoSeeder
 ```
-Setelah login sebagai Admin, akun berikutnya (Admin maupun Karyawan) bisa dikelola penuh lewat menu **Manajemen Akun** (buat akun, ubah cabang `ORG_CODE`, ubah role, reset password, nonaktifkan/aktifkan kembali).
+
+Akun demo yang dibuat otomatis (password semua akun: `Password123`):
+
+| Peran | Email | Cabang (`ORG_CODE`) |
+|---|---|---|
+| Admin (Global + Margin + Anomali) | `admin@visualdata.test` | Semua cabang |
+| Karyawan Cabang Jakarta | `karyawan.jkt@visualdata.test` | `JKT` |
+| Karyawan Cabang Bandung | `karyawan.bdg@visualdata.test` | `BDG` |
+
+> Untuk database produksi yang kosong tanpa data demo, cukup jalankan `php artisan migrate --seed` lalu buat akun Admin pertama:
+> ```bash
+> php artisan tinker --execute='tap(App\Models\User::create(["name" => "Admin", "email" => "admin@example.com", "password" => "Password123"]))->assignRole("admin");'
+> ```
+
+### Background Queue Worker (Import Excel File Besar)
+Jika memakai opsi **"Jalankan di background (queue)"** saat import Excel dan `QUEUE_CONNECTION=database` di `.env`, jalankan worker di terminal terpisah:
+
+```bash
+php artisan queue:work --tries=1 --timeout=600
+```
+
+### Deployment Cepat (Railway / Render)
+Repositori ini sudah menyertakan [`Procfile`](Procfile) untuk menjalankan proses `web` dan `worker`:
+- Set environment variables: `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`, `APP_URL`, `DB_*`, `SESSION_DRIVER=database`, `QUEUE_CONNECTION=database`.
+- Jalankan `npm run build` pada tahap build agar aset Tailwind/Vite tersedia di `public/build`.
+- Opsional: jalankan `php artisan db:seed --class=DemoSeeder` sekali pada instance demo publik agar recruiter/penguji bisa langsung login dengan tabel akun demo di atas.
 
 ### Menjalankan Test & Utilitas
 ```bash
@@ -223,20 +256,20 @@ php artisan model:prune                   # Bersihkan permanen trash > 24 jam (t
 - Password di-hash dengan bcrypt (`'password' => 'hashed'` cast), minimal 8 karakter kombinasi huruf & angka; tersedia ubah password mandiri & reset password oleh Admin (otomatis memutus sesi aktif).
 - Proteksi CSRF di seluruh form (`@csrf`), termasuk **logout khusus via `POST`** (mencegah CSRF logout).
 - Isolasi multi-cabang (`ORG_CODE`) bersifat **fail-closed** di [`SalesRecord::scopeForUser()`](app/Models/SalesRecord.php) dan [`DatabaseImport`](app/Imports/DatabaseImport.php) — Karyawan tanpa `ORG_CODE` otomatis mendapat 0 data dan ditolak di semua endpoint.
-- Data finansial sensitif (**HPP & Margin**) dilindungi di seluruh lapisan: UI form, panel detail, JSON [`SalesRecordResource`](app/Http/Resources/SalesRecordResource.php), endpoint `/sales-record-options`, analitik Diagram, dan file Export Excel (`DatabaseExport` & `DatabaseSummaryExport`).
+- Data finansial sensitif (**HPP & Margin**) dilindungi di seluruh lapisan: UI form, panel detail, JSON [`SalesRecordResource`](app/Http/Resources/SalesRecordResource.php), endpoint `/sales-record-options`, analitik Diagram (termasuk panel anomali margin negatif), dan file Export Excel (`DatabaseExport` & `DatabaseSummaryExport`).
 - Permission Admin granular (`delete-data`, `manage-users`, `view-activity-logs`, `view-user-logs`, `view-margin`) diperiksa via middleware `can:*` dan [`SalesRecordPolicy`](app/Policies/SalesRecordPolicy.php).
 - Rate limiting login per kombinasi `email + IP` (maks. 5 percobaan/menit) agar tidak memblokir satu jaringan kantor cabang, plus pencatatan IP & User-Agent pada login gagal.
-- Sanitasi *Excel Formula Injection* pada seluruh ekspor Excel (tetap menjaga angka negatif utuh) dan slugify nama file unduhan.
+- Sanitasi *Excel Formula Injection* pada seluruh ekspor Excel (tetap menjaga angka negatif utuh), validasi duplikat berbasis SHA-256 pada import, dan slugify nama file unduhan.
 - Upload foto profil tervalidasi `image|mimes:png,jpg,jpeg|max:2048` ke `Storage::disk('public')` dengan ekstensi berbasis MIME, nama acak (*cache-busting*), dan penghapusan otomatis foto lama.
 - Exception internal import/export dicatat ke `Log::error()` tanpa membocorkan stack trace / pesan SQL mentah ke antarmuka pengguna.
 
 ---
 
-## Keterbatasan & Rencana Pengembangan Lanjutan
+## Catatan Operasional & Konfigurasi Lanjutan
 
-- **Queue asynchronous untuk file Excel raksasa**: import & export sudah memakai chunked reading/batch insert dan streaming `FromQuery`, namun masih berjalan sinkron dalam 1 HTTP request — bisa ditingkatkan ke Laravel Queue Job + notifikasi progres untuk deployment produksi berskala besar.
 - **Migrasi kolom `databases` ke tipe native (`DATE` / `DECIMAL`)**: gunakan `php artisan sales:normalize-data --apply` untuk membersihkan data legacy terlebih dahulu sebelum menjalankan migrasi perubahan tipe kolom.
 - **Mode persetujuan lembur**: mendukung mode self-service maupun approval Admin melalui `ACCESS_OVERTIME_REQUIRES_APPROVAL=true` di `.env` (persetujuan dilakukan di halaman **Riwayat Akses**).
+- **Queue worker untuk import file besar**: jika `QUEUE_CONNECTION=database`, pastikan proses `worker` (`php artisan queue:work --tries=1 --timeout=600`) aktif agar job import di background langsung diproses.
 
 ---
 
