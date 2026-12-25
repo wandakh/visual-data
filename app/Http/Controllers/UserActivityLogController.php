@@ -5,11 +5,16 @@ namespace App\Http\Controllers;
 use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Services\AccessWindow;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class UserActivityLogController extends Controller
 {
+    public function __construct(private readonly AccessWindow $accessWindow)
+    {
+    }
+
     public function index(Request $request): View
     {
         $showAll = $request->boolean('show_all');
@@ -78,10 +83,10 @@ class UserActivityLogController extends Controller
 
         // "Sedang aktif" (heuristik): ada login hari ini, TAPI belum ada
         // logout SETELAH login terakhirnya.
-        $jamKerjaSelesai = today()->setTime(18, 0);
+        $jamKerjaSelesai = $this->accessWindow->workEndToday();
         $sedangAktifDiLuarJamKerja = collect();
 
-        if ($userIdUnikLoginHariIni->isNotEmpty() && (now()->gt($jamKerjaSelesai) || now()->lt(today()->setTime(7, 0)))) {
+        if ($userIdUnikLoginHariIni->isNotEmpty() && !$this->accessWindow->isWithinWorkingHours()) {
             $lastLogouts = UserActivityLog::where('action', 'logout')
                 ->whereIn('user_id', $userIdUnikLoginHariIni)
                 ->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()])

@@ -4,7 +4,7 @@
 
 @section('content')
     <div class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700 ring-1 ring-amber-100">
-        Akses ke sistem ini dibatasi jam <strong>07:00–18:00</strong> buat akun biasa.
+        Akses ke sistem ini dibatasi jam <strong>{{ $workingHoursLabel ?? '07:00–18:00' }}</strong> buat akun biasa.
         Sekarang jam <strong>{{ now()->format('H:i') }}</strong>.
     </div>
 

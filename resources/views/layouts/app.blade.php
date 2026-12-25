@@ -13,50 +13,43 @@
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 antialiased" x-data="{ sidebarOpen: false }">
     @auth
-        @if (!auth()->user()->hasRole('admin'))
-            @php
-                $sekarang = now();
-                $jamSelesai = $sekarang->copy()->setTime(18, 0);
-                $overtimeAktif = \App\Models\OvertimeRequest::activeFor(auth()->user());
-                $batasAkses = $overtimeAktif ? $overtimeAktif->granted_until : $jamSelesai;
-            @endphp
-            @if ($sekarang->lt($batasAkses))
-                <div
-                    x-data="{
-                        deadline: new Date({{ $batasAkses->timestamp * 1000 }}),
-                        showWarning: false,
-                        secondsLeft: 0,
-                        tick() {
-                            const diff = Math.floor((this.deadline - new Date()) / 1000);
-                            this.secondsLeft = Math.max(0, diff);
-                            this.showWarning = this.secondsLeft > 0 && this.secondsLeft <= 600;
-                            if (this.secondsLeft <= 0) {
-                                this.doAutoLogout();
-                            }
-                        },
-                        doAutoLogout() {
-                            const form = document.querySelector('form[data-autosave]');
-                            if (form) {
-                                const data = {};
-                                new FormData(form).forEach((value, key) => {
-                                    if (key === '_token' || key === '_method') return;
-                                    data[key] = value;
-                                });
-                                localStorage.setItem('autosave:' + form.dataset.autosave + ':{{ auth()->id() }}', JSON.stringify(data));
-                            }
-                            document.getElementById('auto-logout-form')?.submit();
+        @if (!empty($accessDeadlineMs))
+            <div
+                x-data="{
+                    deadline: new Date({{ $accessDeadlineMs }}),
+                    warningSeconds: {{ $accessWarningSeconds ?? 600 }},
+                    showWarning: false,
+                    secondsLeft: 0,
+                    tick() {
+                        const diff = Math.floor((this.deadline - new Date()) / 1000);
+                        this.secondsLeft = Math.max(0, diff);
+                        this.showWarning = this.secondsLeft > 0 && this.secondsLeft <= this.warningSeconds;
+                        if (this.secondsLeft <= 0) {
+                            this.doAutoLogout();
                         }
-                    }"
-                    x-init="tick(); setInterval(() => tick(), 1000)">
-                    <form id="auto-logout-form" method="POST" action="{{ route('sesi.logout') }}" class="hidden">
-                        @csrf
-                    </form>
-                    <div x-show="showWarning" x-cloak x-transition
-                         class="fixed inset-x-0 top-0 z-[60] bg-amber-500 px-4 py-2 text-center text-sm font-medium text-white shadow-md">
-                        Sesi kamu bakal berakhir otomatis dalam <span x-text="Math.floor(secondsLeft / 60) + ' menit ' + (secondsLeft % 60) + ' detik'"></span> (jam kerja habis). Simpan pekerjaan kamu sekarang.
-                    </div>
+                    },
+                    doAutoLogout() {
+                        const form = document.querySelector('form[data-autosave]');
+                        if (form) {
+                            const data = {};
+                            new FormData(form).forEach((value, key) => {
+                                if (key === '_token' || key === '_method') return;
+                                data[key] = value;
+                            });
+                            localStorage.setItem('autosave:' + form.dataset.autosave + ':{{ auth()->id() }}', JSON.stringify(data));
+                        }
+                        document.getElementById('auto-logout-form')?.submit();
+                    }
+                }"
+                x-init="tick(); setInterval(() => tick(), 1000)">
+                <form id="auto-logout-form" method="POST" action="{{ route('sesi.logout') }}" class="hidden">
+                    @csrf
+                </form>
+                <div x-show="showWarning" x-cloak x-transition
+                     class="fixed inset-x-0 top-0 z-[60] bg-amber-500 px-4 py-2 text-center text-sm font-medium text-white shadow-md">
+                    Sesi kamu bakal berakhir otomatis dalam <span x-text="Math.floor(secondsLeft / 60) + ' menit ' + (secondsLeft % 60) + ' detik'"></span> (jam kerja habis). Simpan pekerjaan kamu sekarang.
                 </div>
-            @endif
+            </div>
         @endif
     @endauth
 

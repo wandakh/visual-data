@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Route;
 | /sesi/create). Akun sekarang cuma dibuat Admin lewat /kelola-user.
 */
 
-Route::middleware(['isLogin'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::post('/sesi/logout', [SessionController::class, 'logout'])->name('sesi.logout');
 
     Route::get('/lembur', [OvertimeController::class, 'blocked'])->name('overtime.blocked');
@@ -69,7 +69,7 @@ Route::middleware(['isLogin'])->group(function () {
     });
 });
 
-Route::middleware(['isGuest'])->group(function () {
+Route::middleware(['guest'])->group(function () {
     Route::get('/sesi', [SessionController::class, 'index']);
     Route::post('/sesi/login', [SessionController::class, 'login'])->name('sesi.login')->middleware('throttle:login');
 });

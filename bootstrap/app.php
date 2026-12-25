@@ -12,11 +12,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-    $middleware->alias([
-    'isLogin' => \App\Http\Middleware\IsLogin::class,
-    'isGuest' => \App\Http\Middleware\IsGuest::class,
-    'jamAkses' => \App\Http\Middleware\RestrictAccessHours::class,
-]);
+        $middleware->redirectGuestsTo('/sesi');
+        $middleware->redirectUsersTo('/database');
+
+        $middleware->alias([
+            'jamAkses' => \App\Http\Middleware\RestrictAccessHours::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
