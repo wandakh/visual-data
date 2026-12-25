@@ -8,6 +8,8 @@ use App\Models\UserActivityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -71,7 +73,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_created',
             Auth::id(),
-            Auth::user()->name . " membuat akun {$user->name} ({$user->email}) sebagai {$roleLabel}{$orgInfo}"
+            Auth::user()->name." membuat akun {$user->name} ({$user->email}) sebagai {$roleLabel}{$orgInfo}"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dibuat sebagai {$roleLabel}");
@@ -95,7 +97,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_org_updated',
             Auth::id(),
-            Auth::user()->name . " mengubah ORG_CODE {$user->name} dari {$oldOrg} ke " . ($newOrg ?? '-')
+            Auth::user()->name." mengubah ORG_CODE {$user->name} dari {$oldOrg} ke ".($newOrg ?? '-')
         );
 
         return redirect()->route('user-management.index')->with('success', "ORG_CODE {$user->name} berhasil diupdate");
@@ -117,7 +119,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_deactivated',
             Auth::id(),
-            Auth::user()->name . " menonaktifkan akun {$user->name} ({$user->email})"
+            Auth::user()->name." menonaktifkan akun {$user->name} ({$user->email})"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dinonaktifkan");
@@ -131,7 +133,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_reactivated',
             Auth::id(),
-            Auth::user()->name . " mengaktifkan kembali akun {$user->name} ({$user->email})"
+            Auth::user()->name." mengaktifkan kembali akun {$user->name} ({$user->email})"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil diaktifkan lagi");
@@ -149,7 +151,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_password_reset',
             Auth::id(),
-            Auth::user()->name . " mereset password akun {$user->name} ({$user->email})"
+            Auth::user()->name." mereset password akun {$user->name} ({$user->email})"
         );
 
         return redirect()->route('user-management.index')->with('success', "Password {$user->name} berhasil direset");
@@ -177,16 +179,16 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_role_updated',
             Auth::id(),
-            Auth::user()->name . " mengubah role {$user->name} dari {$oldRole} ke {$newRole}"
+            Auth::user()->name." mengubah role {$user->name} dari {$oldRole} ke {$newRole}"
         );
 
-        return redirect()->route('user-management.index')->with('success', "Role {$user->name} berhasil diubah menjadi " . ($newRole === 'admin' ? 'Admin' : 'Karyawan'));
+        return redirect()->route('user-management.index')->with('success', "Role {$user->name} berhasil diubah menjadi ".($newRole === 'admin' ? 'Admin' : 'Karyawan'));
     }
 
     private function purgeUserSessions(int $userId): void
     {
-        if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
-            \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $userId)->delete();
+        if (Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $userId)->delete();
         }
     }
 }

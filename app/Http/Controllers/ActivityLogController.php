@@ -14,7 +14,7 @@ class ActivityLogController extends Controller
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
-        if (!$showAll && !$startDate && !$endDate) {
+        if (! $showAll && ! $startDate && ! $endDate) {
             $startDate = $endDate = today()->toDateString();
         }
 

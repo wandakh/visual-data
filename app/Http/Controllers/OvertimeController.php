@@ -12,9 +12,7 @@ use Illuminate\View\View;
 
 class OvertimeController extends Controller
 {
-    public function __construct(private readonly AccessWindow $accessWindow)
-    {
-    }
+    public function __construct(private readonly AccessWindow $accessWindow) {}
 
     /**
      * Halaman yang muncul buat user biasa yang akses di luar jam kerja
@@ -93,7 +91,7 @@ class OvertimeController extends Controller
         UserActivityLog::record(
             'overtime_request',
             $user->id,
-            $user->name . " minta akses lembur {$validated['duration_minutes']} menit — alasan: {$validated['reason']} (berlaku sampai {$grantedUntil->format('H:i')})"
+            $user->name." minta akses lembur {$validated['duration_minutes']} menit — alasan: {$validated['reason']} (berlaku sampai {$grantedUntil->format('H:i')})"
         );
 
         return redirect()->route('database')->with('success', "Akses lembur diberikan sampai jam {$grantedUntil->format('H:i')}");
@@ -116,7 +114,7 @@ class OvertimeController extends Controller
         UserActivityLog::record(
             'overtime_approved',
             Auth::id(),
-            Auth::user()->name . " menyetujui lembur {$overtime->user?->name} sampai jam {$grantedUntil->format('H:i')}"
+            Auth::user()->name." menyetujui lembur {$overtime->user?->name} sampai jam {$grantedUntil->format('H:i')}"
         );
 
         return redirect()->route('user-activity-log')->with('success', "Pengajuan lembur {$overtime->user?->name} disetujui sampai jam {$grantedUntil->format('H:i')}.");
@@ -137,7 +135,7 @@ class OvertimeController extends Controller
         UserActivityLog::record(
             'overtime_rejected',
             Auth::id(),
-            Auth::user()->name . " menolak pengajuan lembur {$overtime->user?->name}"
+            Auth::user()->name." menolak pengajuan lembur {$overtime->user?->name}"
         );
 
         return redirect()->route('user-activity-log')->with('success', "Pengajuan lembur {$overtime->user?->name} ditolak.");

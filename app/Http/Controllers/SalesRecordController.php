@@ -59,7 +59,7 @@ class SalesRecordController extends Controller
             'total_customer' => (int) ($statsRow->total_customer ?? 0),
         ];
 
-        $defaultHariIni = !$showAll && !$filters['start_date'] && !$filters['end_date'];
+        $defaultHariIni = ! $showAll && ! $filters['start_date'] && ! $filters['end_date'];
 
         return view('sales.index', [
             'data' => $data,
@@ -106,7 +106,7 @@ class SalesRecordController extends Controller
         Gate::authorize('update', $record);
 
         $user = Auth::user();
-        if (!$user->can('view-margin')) {
+        if (! $user->can('view-margin')) {
             $record->makeHidden(SalesRecord::SENSITIVE_FINANCIAL_COLUMNS);
         }
 
@@ -136,7 +136,7 @@ class SalesRecordController extends Controller
 
         $data = SalesRecord::find($id);
 
-        if (!$data) {
+        if (! $data) {
             return redirect()->route('database')->with('error', 'Data tidak ditemukan');
         }
 
@@ -146,7 +146,7 @@ class SalesRecordController extends Controller
             'salah_ketik' => 'Salah ketik/input',
             'data_duplikat' => 'Data duplikat',
             'data_tidak_valid' => 'Data tidak valid',
-            'lainnya' => 'Lainnya: ' . ($validated['reason_detail'] ?? '-'),
+            'lainnya' => 'Lainnya: '.($validated['reason_detail'] ?? '-'),
         };
 
         $data->deleted_reason = $validated['reason'];
@@ -163,7 +163,7 @@ class SalesRecordController extends Controller
         $customer = $request->query('customer');
         $user = Auth::user();
 
-        if (!$customer) {
+        if (! $customer) {
             return response()->json(SalesRecord::dropdownOptions($user));
         }
 
@@ -178,7 +178,7 @@ class SalesRecordController extends Controller
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
 
-        if (!$showAll && !$startDate && !$endDate) {
+        if (! $showAll && ! $startDate && ! $endDate) {
             $startDate = $endDate = today()->toDateString();
         }
 
@@ -209,7 +209,7 @@ class SalesRecordController extends Controller
     {
         $data = SalesRecord::onlyTrashed()->find($id);
 
-        if (!$data) {
+        if (! $data) {
             return redirect()->route('database.trash')->with('error', 'Data tidak ditemukan di daftar terhapus');
         }
 

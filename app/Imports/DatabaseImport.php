@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\SalesRecord;
+use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
@@ -21,7 +22,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
  * baris), dan dengan batch insert, ke database juga masuk 1000 baris
  * sekaligus per query, jauh lebih cepat & ringan.
  */
-class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithBatchInserts
+class DatabaseImport implements ToModel, WithBatchInserts, WithChunkReading, WithHeadingRow
 {
     /** Berapa baris yang berhasil di-mapping & disimpan. */
     public int $imported = 0;
@@ -34,6 +35,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
 
     /** Tanggal paling awal & paling akhir dari data yang diimport (buat log). */
     public ?string $tanggalTerawal = null;
+
     public ?string $tanggalTerakhir = null;
 
     /**
@@ -44,8 +46,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
     public function __construct(
         private readonly ?string $orgCodeWajib = null,
         private readonly bool $enforceOrgScope = false,
-    ) {
-    }
+    ) {}
 
     private const ALIAS = [
         'Tanggal' => ['tanggal', 'tgl', 'date'],
@@ -79,7 +80,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
         $tanggalMentah = $this->cari($row, self::ALIAS['Tanggal']);
         $namaCustomer = $this->cari($row, self::ALIAS['NAMA_CUSTOMER']);
 
-        if (!$tanggalMentah && !$namaCustomer) {
+        if (! $tanggalMentah && ! $namaCustomer) {
             $this->dilewati++;
 
             return null;
@@ -98,10 +99,10 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
         $tanggal = $this->parseTanggal($tanggalMentah);
 
         if ($tanggal) {
-            if (!$this->tanggalTerawal || $tanggal < $this->tanggalTerawal) {
+            if (! $this->tanggalTerawal || $tanggal < $this->tanggalTerawal) {
                 $this->tanggalTerawal = $tanggal;
             }
-            if (!$this->tanggalTerakhir || $tanggal > $this->tanggalTerakhir) {
+            if (! $this->tanggalTerakhir || $tanggal > $this->tanggalTerakhir) {
                 $this->tanggalTerakhir = $tanggal;
             }
         }
@@ -134,7 +135,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
 
     private function parseTanggal(?string $mentah): ?string
     {
-        if (!$mentah) {
+        if (! $mentah) {
             return null;
         }
 
@@ -170,7 +171,7 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
         }
 
         try {
-            return \Carbon\Carbon::parse($mentah)->format('Y-m-d');
+            return Carbon::parse($mentah)->format('Y-m-d');
         } catch (\Throwable) {
             return $mentah;
         }

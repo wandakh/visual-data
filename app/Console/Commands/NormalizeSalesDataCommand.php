@@ -52,7 +52,7 @@ class NormalizeSalesDataCommand extends Command
                         }
                     }
 
-                    if (!empty($changes)) {
+                    if (! empty($changes)) {
                         $updatedRows++;
                         if ($apply) {
                             SalesRecord::withTrashed()
@@ -66,7 +66,7 @@ class NormalizeSalesDataCommand extends Command
         $mode = $apply ? 'APPLY' : 'DRY-RUN';
         $this->info("[{$mode}] Dipindai: {$scanned} baris | Tanggal perlu normalisasi: {$dirtyDates} | Nilai angka perlu normalisasi: {$dirtyNumbers} | Total baris terdampak: {$updatedRows}");
 
-        if (!$apply && $updatedRows > 0) {
+        if (! $apply && $updatedRows > 0) {
             $this->comment('Jalankan ulang dengan --apply untuk menerapkan normalisasi.');
         }
 

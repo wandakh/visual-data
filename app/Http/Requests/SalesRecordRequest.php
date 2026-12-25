@@ -56,11 +56,11 @@ abstract class SalesRecordRequest extends FormRequest
         $user = $this->user();
         $validated = $this->validated();
 
-        if (!$user->isAdmin()) {
+        if (! $user->isAdmin()) {
             $validated['ORG_CODE'] = $user->org_code;
         }
 
-        if (!$user->can('view-margin') && $defaultMissingSensitiveToZero) {
+        if (! $user->can('view-margin') && $defaultMissingSensitiveToZero) {
             foreach (SalesRecord::SENSITIVE_FINANCIAL_COLUMNS as $column) {
                 $validated[$column] = '0';
             }
