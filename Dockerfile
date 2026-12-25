@@ -31,10 +31,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         exif \
         gd \
         mbstring \
+        opcache \
         pdo_mysql \
         xml \
         zip \
     && a2enmod rewrite headers \
+    && echo "ServerName localhost" > /etc/apache2/conf-available/servername.conf \
+    && a2enconf servername \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -56,6 +59,10 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/99-visual-data.ini
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
-EXPOSE 10000
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+EXPOSE 80
+
+CMD ["/usr/local/bin/entrypoint.sh"]

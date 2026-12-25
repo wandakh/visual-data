@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT="${PORT:-10000}"
+# Default 80 sesuai EXPOSE 80 (otomatis mengikuti $PORT bila disuntikkan platform PaaS)
+PORT="${PORT:-80}"
 
-# Konfigurasi Apache untuk listen di PORT dari Render/PaaS dan serve folder public/
+# Konfigurasi Apache untuk listen di PORT dan serve folder public/
 cat > /etc/apache2/ports.conf <<EOF
 Listen ${PORT}
 EOF
@@ -46,4 +47,5 @@ else
     php artisan db:seed --class=RoleSeeder --force
 fi
 
+echo "[entrypoint] Starting Apache on port ${PORT}..."
 exec apache2-foreground
