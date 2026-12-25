@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -173,14 +174,45 @@ class SalesRecord extends Model
         return $query;
     }
 
+    public static function bustDropdownCache(): void
+    {
+        Cache::add('sales_dropdown_version', 1);
+        Cache::increment('sales_dropdown_version');
+    }
+
     protected static function booted(): void
     {
-        $bustCache = static fn () => Cache::increment('sales_dropdown_version');
+        $bustCache = static fn () => static::bustDropdownCache();
 
         static::created($bustCache);
         static::updated($bustCache);
         static::deleted($bustCache);
         static::restored($bustCache);
+    }
+
+    /**
+     * Daftar nama customer unik untuk filter Dashboard & Analitik, di-scope ke
+     * cabang user (fail-closed) dan di-cache singkat dengan invalidasi otomatis.
+     */
+    public static function customerOptions(User $user): Collection
+    {
+        if (! $user->hasValidOrgScope()) {
+            return collect();
+        }
+
+        $version = Cache::get('sales_dropdown_version', 1);
+        $scopeKey = $user->isAdmin() ? 'admin' : ('org_'.$user->org_code);
+        $cacheKey = "sales_customers:v{$version}:{$scopeKey}";
+
+        return Cache::remember($cacheKey, now()->addMinutes(5), function () use ($user) {
+            return static::forUser($user)
+                ->whereNotNull('NAMA_CUSTOMER')
+                ->where('NAMA_CUSTOMER', '!=', '')
+                ->select('NAMA_CUSTOMER')
+                ->distinct()
+                ->orderBy('NAMA_CUSTOMER')
+                ->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
+        });
     }
 
     /**

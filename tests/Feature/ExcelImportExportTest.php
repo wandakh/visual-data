@@ -227,4 +227,22 @@ class ExcelImportExportTest extends TestCase
             ->assertOk()
             ->assertSee('name="run_in_background"', false);
     }
+
+    public function test_excel_batch_import_invalidates_cached_customer_options(): void
+    {
+        $admin = $this->createAdmin();
+
+        // Prime cache before import
+        $this->assertTrue(SalesRecord::customerOptions($admin)->isEmpty());
+
+        $file = UploadedFile::fake()->createWithContent('fresh.csv', $this->sampleCsvContent());
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $file])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $customers = SalesRecord::customerOptions($admin);
+        $this->assertTrue($customers->has('PT Jakarta Import'));
+        $this->assertTrue($customers->has('PT Bandung Import'));
+    }
 }

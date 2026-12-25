@@ -20,6 +20,7 @@ class DiagramController extends Controller
     {
         $user = auth()->user();
         $isAdmin = $user->isAdmin();
+        $canViewMargin = $user->can('view-margin');
 
         $tanggal = $request->input('tanggal');
         $bulan = $request->input('bulan');
@@ -34,15 +35,16 @@ class DiagramController extends Controller
                     ->where('Tanggal', '<=', $tanggal.' 23:59:59');
             } elseif ($tahun && $bulan) {
                 $y = (int) $tahun;
-                $m = (int) $bulan;
-                $query->where('Tanggal', '>=', sprintf('%04d-%02d-01', $y, $m))
-                    ->where('Tanggal', '<=', sprintf('%04d-%02d-31 23:59:59', $y, $m));
+                $m = max(1, min(12, (int) $bulan));
+                $monthStart = Carbon::create($y, $m, 1);
+                $query->where('Tanggal', '>=', $monthStart->format('Y-m-d'))
+                    ->where('Tanggal', '<=', $monthStart->copy()->endOfMonth()->format('Y-m-d').' 23:59:59');
             } elseif ($tahun) {
                 $y = (int) $tahun;
                 $query->where('Tanggal', '>=', sprintf('%04d-01-01', $y))
                     ->where('Tanggal', '<=', sprintf('%04d-12-31 23:59:59', $y));
             } elseif ($bulan) {
-                $m = str_pad((string) (int) $bulan, 2, '0', STR_PAD_LEFT);
+                $m = str_pad((string) max(1, min(12, (int) $bulan)), 2, '0', STR_PAD_LEFT);
                 $query->whereRaw('SUBSTR(Tanggal, 6, 2) = ?', [$m]);
             }
 
@@ -59,7 +61,7 @@ class DiagramController extends Controller
 
         // Ringkasan "Transaksi Terbanyak" langsung via SQL (tidak memuat 200k+ baris ke RAM)
         $topCustomerSelect = "NAMA_CUSTOMER, COUNT(*) as total_trx, COALESCE(SUM({$hargaExpr}), 0) as total_pendapatan";
-        if ($isAdmin) {
+        if ($canViewMargin) {
             $topCustomerSelect .= ", COALESCE(SUM({$marginInExpr} + {$marginExExpr}), 0) as total_keuntungan";
         }
 
@@ -72,10 +74,10 @@ class DiagramController extends Controller
         $topCustomerName = $topCustomerRow?->NAMA_CUSTOMER;
         $topCustomerCount = (int) ($topCustomerRow?->total_trx ?? 0);
         $topCustomerRevenue = (float) ($topCustomerRow?->total_pendapatan ?? 0);
-        $topCustomerProfit = $isAdmin ? (float) ($topCustomerRow?->total_keuntungan ?? 0) : null;
+        $topCustomerProfit = $canViewMargin ? (float) ($topCustomerRow?->total_keuntungan ?? 0) : null;
 
         $detailColumns = ['id', 'Tanggal', 'KODE_PRODUK', 'AMMOUNT', 'HARGA_JUAL', 'TRX', 'TYPE_MITRA'];
-        if ($user->can('view-margin')) {
+        if ($canViewMargin) {
             array_push($detailColumns, 'Margin_INPPN', 'Margin_EXPPN');
         }
 
@@ -88,8 +90,7 @@ class DiagramController extends Controller
                 ->withQueryString()
             : null;
 
-        $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
-            ->select('NAMA_CUSTOMER')->distinct()->orderBy('NAMA_CUSTOMER')->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
+        $dropdown['NAMA_CUSTOMER'] = SalesRecord::customerOptions($user);
 
         $yearExpr = SalesRecord::dateYearSqlExpr('Tanggal');
         $tahunTersedia = SalesRecord::forUser($user)
@@ -100,8 +101,8 @@ class DiagramController extends Controller
             ->filter(fn ($y) => ctype_digit((string) $y))
             ->values();
 
-        $mom = $this->monthOverMonthComparison($user, $isAdmin, $tanggal, $bulan, $tahun, $namaPerusahaan);
-        $anomaliMargin = $isAdmin ? $this->negativeMarginAnomalies($baseQuery) : null;
+        $mom = $this->monthOverMonthComparison($user, $canViewMargin, $tanggal, $bulan, $tahun, $namaPerusahaan);
+        $anomaliMargin = $canViewMargin ? $this->negativeMarginAnomalies($baseQuery) : null;
 
         $data = [
             'topCustomerName' => $topCustomerName,
@@ -137,11 +138,11 @@ class DiagramController extends Controller
         if ($tanggal) {
             $refMonth = Carbon::parse($tanggal)->startOfMonth();
         } elseif ($tahun && $bulan) {
-            $refMonth = Carbon::create((int) $tahun, (int) $bulan, 1)->startOfMonth();
+            $refMonth = Carbon::create((int) $tahun, max(1, min(12, (int) $bulan)), 1)->startOfMonth();
         } elseif ($tahun) {
             $refMonth = Carbon::create((int) $tahun, now()->month, 1)->startOfMonth();
         } elseif ($bulan) {
-            $refMonth = Carbon::create(now()->year, (int) $bulan, 1)->startOfMonth();
+            $refMonth = Carbon::create(now()->year, max(1, min(12, (int) $bulan)), 1)->startOfMonth();
         } else {
             $refMonth = now()->startOfMonth();
         }

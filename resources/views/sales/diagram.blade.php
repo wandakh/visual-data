@@ -319,7 +319,7 @@
         </div>
     @endif
 </div>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+@vite('resources/js/charts.js')
 <script>
 // Pakai 'load' alih-alih DOMContentLoaded supaya chart nunggu layar 100% siap
 window.addEventListener('load', function() {
