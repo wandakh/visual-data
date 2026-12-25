@@ -28,13 +28,13 @@ class SalesRecordFactory extends Factory
         $marginInPpn = $hargaJual - $totalHppInPpn;
         $marginExPpn = $revExPpn - $hpp;
 
-        $kodeProduk = 'PRD-' . fake()->numerify('###');
+        $kodeProduk = 'PRD-'.fake()->numerify('###');
         $amount = (string) fake()->numberBetween(1, 20);
 
         return [
             'Tanggal' => $tanggal,
             'ORG_CODE' => fake()->randomElement(['JKT', 'BDG', 'SBY']),
-            'NAMA_CUSTOMER' => 'PT ' . fake()->company(),
+            'NAMA_CUSTOMER' => 'PT '.fake()->company(),
             'KODE_PRODUK' => $kodeProduk,
             'AMMOUNT' => $amount,
             'HARGA_JUAL' => (string) $hargaJual,
@@ -42,7 +42,7 @@ class SalesRecordFactory extends Factory
             'TYPE_MITRA' => fake()->randomElement(['AD', 'RS', 'MD']),
             'AMMOUNT_FIX' => $amount,
             'PRODUK_FIX' => $kodeProduk,
-            'BUCKET_NAME' => 'BUCKET-' . fake()->randomElement(['A', 'B', 'C']),
+            'BUCKET_NAME' => 'BUCKET-'.fake()->randomElement(['A', 'B', 'C']),
             'Type_Produk' => fake()->randomElement(['Pulsa', 'Data', 'Voucher']),
             'TYPE_BISNIS' => fake()->randomElement(['B2B', 'B2C']),
             'REV_INPPN' => (string) $hargaJual,

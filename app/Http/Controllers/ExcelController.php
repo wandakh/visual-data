@@ -24,14 +24,14 @@ class ExcelController extends Controller
 
         $user = Auth::user();
 
-        if (!$user->hasValidOrgScope()) {
+        if (! $user->hasValidOrgScope()) {
             return redirect()->route('database')->with('error', 'Akun kamu belum memiliki cabang (ORG_CODE), tidak bisa mengimport data. Hubungi Admin.');
         }
 
         $orgCode = $user->scopedOrgCode();
 
         try {
-            $import = new DatabaseImport($orgCode, enforceOrgScope: !$user->isAdmin());
+            $import = new DatabaseImport($orgCode, enforceOrgScope: ! $user->isAdmin());
             Excel::import($import, $request->file('excel_file'));
 
             if ($import->imported === 0) {
@@ -72,7 +72,7 @@ class ExcelController extends Controller
     {
         $exportType = $request->input('export_type') ?: 'semua';
 
-        if (!in_array($exportType, ['semua', 'summary'], true)) {
+        if (! in_array($exportType, ['semua', 'summary'], true)) {
             return redirect()->route('database')->with('error', 'Tipe export tidak valid. Pilih "Semua Kolom" atau "Summary".');
         }
 
@@ -97,7 +97,7 @@ class ExcelController extends Controller
 
         try {
             if ($exportType === 'summary') {
-                $filename = 'summary_' . date('Y-m-d') . '.xlsx';
+                $filename = 'summary_'.date('Y-m-d').'.xlsx';
                 $export = new DatabaseSummaryExport($baseQuery, $includeSensitive);
             } else {
                 $firstCustomer = $filters['customer_name']
@@ -107,7 +107,7 @@ class ExcelController extends Controller
                     ? Str::slug($firstCustomer, '_')
                     : 'semua_data';
                 $customerSlug = $customerSlug !== '' ? Str::limit($customerSlug, 60, '') : 'data';
-                $filename = "{$customerSlug}_{$exportType}_" . date('Y-m-d') . '.xlsx';
+                $filename = "{$customerSlug}_{$exportType}_".date('Y-m-d').'.xlsx';
                 $export = new DatabaseExport((clone $baseQuery)->orderBy('id'), $includeSensitive);
             }
 

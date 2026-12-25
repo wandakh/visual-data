@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -145,27 +146,27 @@ class SalesRecord extends Model
      */
     public static function applyFilters($query, array $filters, bool $useCreatedAtDefault = false)
     {
-        $adaFilterTanggalEksplisit = !empty($filters['start_date']) || !empty($filters['end_date']);
+        $adaFilterTanggalEksplisit = ! empty($filters['start_date']) || ! empty($filters['end_date']);
 
-        if ($useCreatedAtDefault && empty($filters['show_all']) && !$adaFilterTanggalEksplisit) {
+        if ($useCreatedAtDefault && empty($filters['show_all']) && ! $adaFilterTanggalEksplisit) {
             $query->whereBetween('created_at', [today()->startOfDay(), today()->endOfDay()]);
         } else {
-            if (!empty($filters['start_date'])) {
+            if (! empty($filters['start_date'])) {
                 $query->where('Tanggal', '>=', $filters['start_date']);
             }
-            if (!empty($filters['end_date'])) {
-                $query->where('Tanggal', '<=', $filters['end_date'] . ' 23:59:59');
+            if (! empty($filters['end_date'])) {
+                $query->where('Tanggal', '<=', $filters['end_date'].' 23:59:59');
             }
         }
 
-        if (!empty($filters['customer_name'])) {
-            $query->where('NAMA_CUSTOMER', 'LIKE', '%' . $filters['customer_name'] . '%');
+        if (! empty($filters['customer_name'])) {
+            $query->where('NAMA_CUSTOMER', 'LIKE', '%'.$filters['customer_name'].'%');
         }
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $query->where(function ($q) use ($filters) {
-                $q->where('NAMA_CUSTOMER', 'LIKE', '%' . $filters['search'] . '%')
-                    ->orWhere('KODE_PRODUK', 'LIKE', '%' . $filters['search'] . '%');
+                $q->where('NAMA_CUSTOMER', 'LIKE', '%'.$filters['search'].'%')
+                    ->orWhere('KODE_PRODUK', 'LIKE', '%'.$filters['search'].'%');
             });
         }
 
@@ -174,7 +175,7 @@ class SalesRecord extends Model
 
     protected static function booted(): void
     {
-        $bustCache = static fn () => \Illuminate\Support\Facades\Cache::increment('sales_dropdown_version');
+        $bustCache = static fn () => Cache::increment('sales_dropdown_version');
 
         static::created($bustCache);
         static::updated($bustCache);
@@ -198,19 +199,19 @@ class SalesRecord extends Model
         ];
 
         $canViewMargin = $user->can('view-margin');
-        if (!$canViewMargin) {
+        if (! $canViewMargin) {
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
-        if (!$user->hasValidOrgScope()) {
+        if (! $user->hasValidOrgScope()) {
             return array_fill_keys($columns, collect());
         }
 
-        $version = \Illuminate\Support\Facades\Cache::get('sales_dropdown_version', 1);
-        $scopeKey = $user->isAdmin() ? 'admin' : ('org_' . $user->org_code);
-        $cacheKey = "sales_dropdown:v{$version}:{$scopeKey}:" . ($canViewMargin ? 'full' : 'nomargin');
+        $version = Cache::get('sales_dropdown_version', 1);
+        $scopeKey = $user->isAdmin() ? 'admin' : ('org_'.$user->org_code);
+        $cacheKey = "sales_dropdown:v{$version}:{$scopeKey}:".($canViewMargin ? 'full' : 'nomargin');
 
-        return \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addMinutes(5), function () use ($user, $columns) {
+        return Cache::remember($cacheKey, now()->addMinutes(5), function () use ($user, $columns) {
             $options = [];
             foreach ($columns as $column) {
                 $options[$column] = static::query()
@@ -240,11 +241,11 @@ class SalesRecord extends Model
             'TOTAL_HPP_EXPPN', 'Margin_INPPN', 'Margin_EXPPN', 'Hari', 'Bulan', 'KET_PROD',
         ];
 
-        if (!$user->can('view-margin')) {
+        if (! $user->can('view-margin')) {
             $columns = array_values(array_diff($columns, self::SENSITIVE_FINANCIAL_COLUMNS));
         }
 
-        if (!$user->hasValidOrgScope()) {
+        if (! $user->hasValidOrgScope()) {
             return array_fill_keys($columns, collect());
         }
 

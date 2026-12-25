@@ -8,6 +8,8 @@ use App\Models\UserActivityLog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -71,7 +73,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_created',
             Auth::id(),
-            Auth::user()->name . " membuat akun {$user->name} ({$user->email}) sebagai {$roleLabel}{$orgInfo}"
+            Auth::user()->name." membuat akun {$user->name} ({$user->email}) sebagai {$roleLabel}{$orgInfo}"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dibuat sebagai {$roleLabel}");
@@ -95,7 +97,7 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_org_updated',
             Auth::id(),
-            Auth::user()->name . " mengubah ORG_CODE {$user->name} dari {$oldOrg} ke " . ($newOrg ?? '-')
+            Auth::user()->name." mengubah ORG_CODE {$user->name} dari {$oldOrg} ke ".($newOrg ?? '-')
         );
 
         return redirect()->route('user-management.index')->with('success', "ORG_CODE {$user->name} berhasil diupdate");
@@ -103,7 +105,7 @@ class UserManagementController extends Controller
 
     /**
      * Nonaktifkan akun (soft delete) — buat karyawan resign. Gak bisa login
-     * lagi, tapi riwayat log-nya tetap aman/nyambung ke nama mereka.
+     * lagi, sesi aktif langsung diputus, tapi riwayat log tetap aman.
      */
     public function deactivate(User $user): RedirectResponse
     {
@@ -112,11 +114,12 @@ class UserManagementController extends Controller
         }
 
         $user->delete(); // soft delete
+        $this->purgeUserSessions($user->id);
 
         UserActivityLog::record(
             'user_deactivated',
             Auth::id(),
-            Auth::user()->name . " menonaktifkan akun {$user->name} ({$user->email})"
+            Auth::user()->name." menonaktifkan akun {$user->name} ({$user->email})"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dinonaktifkan");
@@ -130,9 +133,62 @@ class UserManagementController extends Controller
         UserActivityLog::record(
             'user_reactivated',
             Auth::id(),
-            Auth::user()->name . " mengaktifkan kembali akun {$user->name} ({$user->email})"
+            Auth::user()->name." mengaktifkan kembali akun {$user->name} ({$user->email})"
         );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil diaktifkan lagi");
+    }
+
+    public function resetPassword(Request $request, User $user): RedirectResponse
+    {
+        $validated = $request->validate([
+            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+        ]);
+
+        $user->update(['password' => $validated['password']]);
+        $this->purgeUserSessions($user->id);
+
+        UserActivityLog::record(
+            'user_password_reset',
+            Auth::id(),
+            Auth::user()->name." mereset password akun {$user->name} ({$user->email})"
+        );
+
+        return redirect()->route('user-management.index')->with('success', "Password {$user->name} berhasil direset");
+    }
+
+    public function updateRole(Request $request, User $user): RedirectResponse
+    {
+        if ($user->id === auth()->id()) {
+            return redirect()->route('user-management.index')->with('error', 'Gak bisa ubah role akun sendiri');
+        }
+
+        $validated = $request->validate([
+            'role' => ['required', 'in:admin,user'],
+            'org_code' => ['required_if:role,user', 'nullable', 'string', 'max:255'],
+        ]);
+
+        $oldRole = $user->getRoleNames()->first() ?? '-';
+        $newRole = $validated['role'];
+
+        $user->syncRoles([$newRole]);
+        $user->update([
+            'org_code' => $newRole === 'user' ? ($validated['org_code'] ?: $user->org_code) : null,
+        ]);
+
+        UserActivityLog::record(
+            'user_role_updated',
+            Auth::id(),
+            Auth::user()->name." mengubah role {$user->name} dari {$oldRole} ke {$newRole}"
+        );
+
+        return redirect()->route('user-management.index')->with('success', "Role {$user->name} berhasil diubah menjadi ".($newRole === 'admin' ? 'Admin' : 'Karyawan'));
+    }
+
+    private function purgeUserSessions(int $userId): void
+    {
+        if (Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $userId)->delete();
+        }
     }
 }

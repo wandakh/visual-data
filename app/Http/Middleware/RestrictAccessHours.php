@@ -15,15 +15,13 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RestrictAccessHours
 {
-    public function __construct(private readonly AccessWindow $accessWindow)
-    {
-    }
+    public function __construct(private readonly AccessWindow $accessWindow) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $user = Auth::user();
 
-        if (!$user || $this->accessWindow->canAccessNow($user)) {
+        if (! $user || $this->accessWindow->canAccessNow($user)) {
             return $next($request);
         }
 

@@ -58,14 +58,22 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/tambah', [UserManagementController::class, 'create'])->name('create');
             Route::post('/tambah', [UserManagementController::class, 'store'])->name('store');
             Route::post('/{user}/org-code', [UserManagementController::class, 'updateOrgCode'])->name('org-code');
+            Route::post('/{user}/role', [UserManagementController::class, 'updateRole'])->name('role');
+            Route::post('/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('reset-password');
             Route::post('/{user}/nonaktifkan', [UserManagementController::class, 'deactivate'])->name('deactivate');
             Route::post('/{id}/aktifkan', [UserManagementController::class, 'reactivate'])->name('reactivate');
+        });
+
+        Route::middleware('can:manage-users')->group(function () {
+            Route::post('/lembur/{overtime}/setujui', [OvertimeController::class, 'approve'])->name('overtime.approve');
+            Route::post('/lembur/{overtime}/tolak', [OvertimeController::class, 'reject'])->name('overtime.reject');
         });
 
         Route::get('/diagram', [DiagramController::class, 'diagram'])->name('diagram');
 
         Route::get('/profile', [ProfileController::class, 'profile'])->name('profile');
         Route::post('/update/profile', [ProfileController::class, 'update_profile'])->name('update_profile');
+        Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     });
 });
 

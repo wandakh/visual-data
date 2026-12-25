@@ -18,8 +18,7 @@ class DatabaseExport implements FromQuery, WithCustomChunkSize, WithHeadings, Wi
     public function __construct(
         protected Builder $query,
         protected bool $includeSensitive = false,
-    ) {
-    }
+    ) {}
 
     public function query(): Builder
     {
@@ -68,8 +67,8 @@ class DatabaseExport implements FromQuery, WithCustomChunkSize, WithHeadings, Wi
 
     private function sanitizeCell(mixed $value): mixed
     {
-        if (is_string($value) && !is_numeric($value) && preg_match('/^[\t\r]*[=+\-@]/', $value)) {
-            return "'" . $value;
+        if (is_string($value) && ! is_numeric($value) && preg_match('/^[\t\r]*[=+\-@]/', $value)) {
+            return "'".$value;
         }
 
         return $value;

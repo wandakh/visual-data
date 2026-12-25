@@ -7,6 +7,7 @@ use App\Exports\DatabaseSummaryExport;
 use App\Models\SalesRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
@@ -70,12 +71,12 @@ class ExcelImportExportTest extends TestCase
             ->get('/database-export?show_all=1&export_type=semua&filter_export=PT+Maju')
             ->assertOk();
 
-        $expectedSlug = \Illuminate\Support\Str::slug('PT Maju/Mundur & Co', '_');
+        $expectedSlug = Str::slug('PT Maju/Mundur & Co', '_');
         $this->assertDoesNotMatchRegularExpression('/[\/\\\\&\s]/', $expectedSlug);
 
-        Excel::assertDownloaded("{$expectedSlug}_semua_" . date('Y-m-d') . '.xlsx', function (DatabaseExport $export) {
-            return !in_array('HPP', $export->headings(), true)
-                && !in_array('Margin_INPPN', $export->headings(), true);
+        Excel::assertDownloaded("{$expectedSlug}_semua_".date('Y-m-d').'.xlsx', function (DatabaseExport $export) {
+            return ! in_array('HPP', $export->headings(), true)
+                && ! in_array('Margin_INPPN', $export->headings(), true);
         });
 
         // Admin summary export: includes margin columns
@@ -83,7 +84,7 @@ class ExcelImportExportTest extends TestCase
             ->get('/database-export?show_all=1&export_type=summary')
             ->assertOk();
 
-        Excel::assertDownloaded('summary_' . date('Y-m-d') . '.xlsx', function (DatabaseSummaryExport $export) {
+        Excel::assertDownloaded('summary_'.date('Y-m-d').'.xlsx', function (DatabaseSummaryExport $export) {
             return in_array('Total Margin In PPN', $export->headings(), true);
         });
 

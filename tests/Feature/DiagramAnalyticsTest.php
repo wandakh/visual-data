@@ -72,8 +72,8 @@ class DiagramAnalyticsTest extends TestCase
             ->assertViewHas('topCustomerTransactions', function ($paginator) {
                 $first = $paginator->first()->toArray();
 
-                return !array_key_exists('Margin_INPPN', $first)
-                    && !array_key_exists('Margin_EXPPN', $first);
+                return ! array_key_exists('Margin_INPPN', $first)
+                    && ! array_key_exists('Margin_EXPPN', $first);
             });
     }
 

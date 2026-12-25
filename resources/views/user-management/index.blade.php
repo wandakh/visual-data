@@ -2,7 +2,7 @@
 
 @section('content')
 <!-- Tambahkan x-data untuk menangkap 2 target modal -->
-<div class="space-y-6" x-data="{ deactivateTarget: null, reactivateTarget: null }">
+<div class="space-y-6" x-data="{ deactivateTarget: null, reactivateTarget: null, resetTarget: null, roleTarget: null }">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
             <a href="{{ route('database') }}" class="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600 hover:bg-slate-200">
@@ -58,7 +58,7 @@
                                         </div>
                                         <form x-show="editing" x-cloak action="{{ route('user-management.org-code', $u->id) }}" method="POST" class="flex items-center gap-2">
                                             @csrf
-                                            <input type="text" name="org_code" x-model="orgCode" class="w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                                            <input type="text" name="org_code" x-model="orgCode" required class="w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs">
                                             <button type="submit" class="text-xs font-medium text-green-600 hover:underline">Simpan</button>
                                             <button type="button" @click="editing = false" class="text-xs text-slate-400 hover:underline">Batal</button>
                                         </form>
@@ -69,13 +69,24 @@
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     @if ($u->id !== auth()->id())
-                                        <!-- Tombol Pemicu Modal Nonaktifkan -->
-                                        <button type="button" 
-                                                @click="deactivateTarget = { url: '{{ route('user-management.deactivate', $u->id) }}', nama: @js($u->name) }"
-                                                class="ml-auto flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100">
-                                            @include('partials.icon', ['name' => 'x-mark', 'class' => 'h-3.5 w-3.5'])
-                                            Nonaktifkan
-                                        </button>
+                                        <div class="flex justify-end gap-1.5">
+                                            <button type="button"
+                                                    @click="roleTarget = { url: '{{ route('user-management.role', $u->id) }}', nama: @js($u->name), role: '{{ $u->hasRole('admin') ? 'admin' : 'user' }}', orgCode: @js($u->org_code ?? '') }"
+                                                    class="rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100">
+                                                Role
+                                            </button>
+                                            <button type="button"
+                                                    @click="resetTarget = { url: '{{ route('user-management.reset-password', $u->id) }}', nama: @js($u->name) }"
+                                                    class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-700 transition hover:bg-amber-100">
+                                                Reset Password
+                                            </button>
+                                            <button type="button" 
+                                                    @click="deactivateTarget = { url: '{{ route('user-management.deactivate', $u->id) }}', nama: @js($u->name) }"
+                                                    class="flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-100">
+                                                @include('partials.icon', ['name' => 'x-mark', 'class' => 'h-3.5 w-3.5'])
+                                                Nonaktifkan
+                                            </button>
+                                        </div>
                                     @else
                                         <span class="text-xs text-slate-400">(akun kamu)</span>
                                     @endif
@@ -154,9 +165,7 @@
         </div>
     </div>
 
-    <!-- ============================================== -->
     <!-- MODAL 1: NONAKTIFKAN USER -->
-    <!-- ============================================== -->
     <div x-show="deactivateTarget" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
         <div @click.outside="deactivateTarget = null" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <div class="mb-4 flex items-center justify-between">
@@ -186,9 +195,7 @@
         </div>
     </div>
 
-    <!-- ============================================== -->
     <!-- MODAL 2: AKTIFKAN KEMBALI USER -->
-    <!-- ============================================== -->
     <div x-show="reactivateTarget" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
         <div @click.outside="reactivateTarget = null" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <div class="mb-4 flex items-center justify-between">
@@ -213,6 +220,65 @@
                         @include('partials.icon', ['name' => 'restore', 'class' => 'h-4 w-4'])
                         Ya, Aktifkan
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: RESET PASSWORD USER -->
+    <div x-show="resetTarget" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div @click.outside="resetTarget = null" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="mb-4 flex items-center justify-between">
+                <h2 class="font-display text-lg font-bold text-slate-800">Reset Password</h2>
+                <button type="button" @click="resetTarget = null" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                    @include('partials.icon', ['name' => 'x-mark', 'class' => 'h-5 w-5'])
+                </button>
+            </div>
+            <form :action="resetTarget?.url" method="POST" class="space-y-4">
+                @csrf
+                <p class="text-sm text-slate-600">Set password baru untuk <span class="font-bold text-slate-800" x-text="resetTarget?.nama"></span>.</p>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Password Baru</label>
+                    <input type="password" name="password" required minlength="8" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Konfirmasi Password</label>
+                    <input type="password" name="password_confirmation" required minlength="8" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="resetTarget = null" class="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">Reset Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 4: UBAH ROLE USER -->
+    <div x-show="roleTarget" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div @click.outside="roleTarget = null" x-transition class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div class="mb-4 flex items-center justify-between">
+                <h2 class="font-display text-lg font-bold text-slate-800">Ubah Role User</h2>
+                <button type="button" @click="roleTarget = null" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                    @include('partials.icon', ['name' => 'x-mark', 'class' => 'h-5 w-5'])
+                </button>
+            </div>
+            <form :action="roleTarget?.url" method="POST" class="space-y-4">
+                @csrf
+                <p class="text-sm text-slate-600">Ubah role untuk <span class="font-bold text-slate-800" x-text="roleTarget?.nama"></span>.</p>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Role</label>
+                    <select name="role" x-model="roleTarget.role" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="user">Karyawan</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+                <div x-show="roleTarget?.role === 'user'">
+                    <label class="mb-1 block text-xs font-medium text-slate-600">ORG_CODE Cabang (wajib untuk Karyawan)</label>
+                    <input type="text" name="org_code" x-model="roleTarget.orgCode" :required="roleTarget?.role === 'user'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="roleTarget = null" class="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">Simpan Role</button>
                 </div>
             </form>
         </div>

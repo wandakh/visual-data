@@ -29,6 +29,43 @@
         </div>
     </div>
 
+    <!-- Persetujuan lembur pending -->
+    @if (!empty($pendingOvertimes) && $pendingOvertimes->isNotEmpty())
+        <div>
+            <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold text-indigo-700">
+                @include('partials.icon', ['name' => 'user', 'class' => 'h-4 w-4 text-indigo-600'])
+                {{ $pendingOvertimes->count() }} pengajuan lembur menunggu persetujuan
+            </h2>
+            <div class="overflow-hidden rounded-2xl bg-indigo-50/70 shadow-sm ring-1 ring-indigo-200">
+                <div class="divide-y divide-indigo-100 px-5">
+                    @foreach ($pendingOvertimes as $req)
+                        <div class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                            <div>
+                                <p class="font-semibold text-slate-800">
+                                    {{ $req->user?->name ?? '-' }}
+                                    <span class="ml-1 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-indigo-700">{{ $req->duration_minutes }} menit</span>
+                                </p>
+                                <p class="text-xs text-slate-600">{{ $req->reason }} &middot; diajukan {{ $req->created_at->format('d/m/Y H:i') }}</p>
+                            </div>
+                            @can('manage-users')
+                                <div class="flex gap-2">
+                                    <form method="POST" action="{{ route('overtime.approve', $req->id) }}">
+                                        @csrf
+                                        <button type="submit" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">Setujui</button>
+                                    </form>
+                                    <form method="POST" action="{{ route('overtime.reject', $req->id) }}">
+                                        @csrf
+                                        <button type="submit" class="rounded-lg bg-red-100 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-200">Tolak</button>
+                                    </form>
+                                </div>
+                            @endcan
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
     <!-- Status lembur -->
     @if ($sedangAktifDiLuarJamKerja->isNotEmpty())
         <div>

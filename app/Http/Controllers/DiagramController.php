@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\SalesRecord;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -30,7 +29,7 @@ class DiagramController extends Controller
 
             if ($tanggal) {
                 $query->where('Tanggal', '>=', $tanggal)
-                    ->where('Tanggal', '<=', $tanggal . ' 23:59:59');
+                    ->where('Tanggal', '<=', $tanggal.' 23:59:59');
             } elseif ($tahun && $bulan) {
                 $y = (int) $tahun;
                 $m = (int) $bulan;
@@ -93,7 +92,7 @@ class DiagramController extends Controller
         $yearExpr = SalesRecord::dateYearSqlExpr('Tanggal');
         $tahunTersedia = SalesRecord::forUser($user)
             ->selectRaw("DISTINCT {$yearExpr} as tahun")
-            ->whereRaw("LENGTH(Tanggal) >= 4")
+            ->whereRaw('LENGTH(Tanggal) >= 4')
             ->orderByDesc('tahun')
             ->pluck('tahun')
             ->filter(fn ($y) => ctype_digit((string) $y))

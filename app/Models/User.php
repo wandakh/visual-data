@@ -19,7 +19,7 @@ use Spatie\Permission\Traits\HasRoles;
  */
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable, HasRoles, SoftDeletes;
+    use HasFactory, HasRoles, Notifiable, SoftDeletes;
 
     protected $fillable = [
         'name',
@@ -86,10 +86,10 @@ class User extends Authenticatable
     {
         if ($this->image) {
             if (str_starts_with($this->image, 'profile-photos/')) {
-                return asset('storage/' . $this->image);
+                return asset('storage/'.$this->image);
             }
 
-            return asset('images/' . basename($this->image));
+            return asset('images/'.basename($this->image));
         }
 
         $initial = htmlspecialchars(mb_strtoupper(mb_substr($this->name ?: '?', 0, 1)), ENT_XML1, 'UTF-8');
@@ -100,6 +100,6 @@ class User extends Authenticatable
         </svg>
         SVG;
 
-        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 }
