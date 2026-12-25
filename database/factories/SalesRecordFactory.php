@@ -75,10 +75,10 @@ class SalesRecordFactory extends Factory
     }
 
     public function withFinancials(
-        string|int $hargaJual,
-        string|int $hpp,
-        string|int $marginInPpn,
-        string|int $marginExPpn,
+        string|int|float $hargaJual,
+        string|int|float $hpp,
+        string|int|float $marginInPpn,
+        string|int|float $marginExPpn,
     ): static {
         return $this->state(fn () => [
             'HARGA_JUAL' => (string) $hargaJual,
