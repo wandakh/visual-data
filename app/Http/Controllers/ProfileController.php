@@ -64,4 +64,25 @@ class ProfileController extends Controller
 
         return redirect('/profile')->with('success', 'Profile berhasil diupdate');
     }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::min(8)->letters()->numbers()],
+        ]);
+
+        $user = User::findOrFail(Auth::id());
+        $user->update(['password' => $validated['password']]);
+
+        $request->session()->regenerate();
+
+        \App\Models\UserActivityLog::record(
+            'password_changed',
+            $user->id,
+            "{$user->name} mengubah password akunnya sendiri"
+        );
+
+        return redirect()->route('profile')->with('success', 'Password berhasil diubah');
+    }
 }
