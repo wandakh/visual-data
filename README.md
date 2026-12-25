@@ -235,11 +235,21 @@ Jika memakai opsi **"Jalankan di background (queue)"** saat import Excel dan `QU
 php artisan queue:work --tries=1 --timeout=600
 ```
 
-### Deployment Cepat (Railway / Render)
-Repositori ini sudah menyertakan [`Procfile`](Procfile) untuk menjalankan proses `web` dan `worker`:
-- Set environment variables: `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`, `APP_URL`, `DB_*`, `SESSION_DRIVER=database`, `QUEUE_CONNECTION=database`.
-- Jalankan `npm run build` pada tahap build agar aset Tailwind/Vite tersedia di `public/build`.
-- Opsional: jalankan `php artisan db:seed --class=DemoSeeder` sekali pada instance demo publik agar recruiter/penguji bisa langsung login dengan tabel akun demo di atas.
+### Deployment Cepat (Render Docker + Clever Cloud / TiDB Cloud MySQL)
+Repositori ini menyertakan [`Dockerfile`](Dockerfile) (multi-stage Node 22 + PHP 8.3 Apache), [`docker/entrypoint.sh`](docker/entrypoint.sh), dan [`Procfile`](Procfile):
+
+1. **Buat Database MySQL gratis** di **Clever Cloud** (add-on MySQL) atau **TiDB Cloud Serverless** (5GB gratis), lalu catat `HOST`, `PORT`, `DATABASE`, `USERNAME`, dan `PASSWORD`.
+2. **Buat Web Service di Render**:
+   - Hubungkan repo GitHub ini, pilih branch `rombak-v12`, Runtime **Docker**, Instance **Free**, Health Check Path `/up`.
+   - Tambahkan Environment Variables berikut:
+     - `APP_NAME=Visual Data`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=Asia/Jakarta`
+     - `APP_KEY=` *(generate lewat `php artisan key:generate --show`)*
+     - `APP_URL=https://<nama-service>.onrender.com`
+     - `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+     - *(Khusus TiDB Cloud / MySQL SSL)* `MYSQL_ATTR_SSL_CA=/etc/ssl/certs/ca-certificates.crt`
+     - `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=sync` *(pakai `database` jika menjalankan worker terpisah)*
+     - `SEED_DEMO_DATA=true` *(opsional: otomatis menjalankan `DemoSeeder` secara idempotent saat boot pertama untuk portfolio/demo)*
+3. Deploy — container otomatis build aset Vite, menjalankan `php artisan migrate --force`, dan mengisi data demo bila `SEED_DEMO_DATA=true`.
 
 ### Menjalankan Test & Utilitas
 ```bash
