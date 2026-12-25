@@ -38,6 +38,7 @@ class ProcessSalesImportJob implements ShouldQueue
             $import = new DatabaseImport(
                 $jobRecord->org_code,
                 enforceOrgScope: $jobRecord->enforce_org_scope,
+                allowSensitiveColumns: (bool) $jobRecord->user?->can('view-margin'),
             );
 
             Excel::import($import, $fullPath);

@@ -44,7 +44,7 @@ class ExcelController extends Controller
         }
 
         if ($request->boolean('run_in_background')) {
-            $extension = $uploadedFile->getClientOriginalExtension() ?: 'xlsx';
+            $extension = $uploadedFile->extension() ?: 'xlsx';
             $storedPath = Storage::disk('local')->putFileAs(
                 'imports',
                 $uploadedFile,
@@ -78,7 +78,11 @@ class ExcelController extends Controller
         ]);
 
         try {
-            $import = new DatabaseImport($orgCode, enforceOrgScope: $enforceOrgScope);
+            $import = new DatabaseImport(
+                $orgCode,
+                enforceOrgScope: $enforceOrgScope,
+                allowSensitiveColumns: $user->can('view-margin'),
+            );
             Excel::import($import, $uploadedFile);
 
             if ($import->imported === 0) {

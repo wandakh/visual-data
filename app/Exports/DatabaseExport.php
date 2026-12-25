@@ -67,7 +67,7 @@ class DatabaseExport implements FromQuery, WithCustomChunkSize, WithHeadings, Wi
 
     private function sanitizeCell(mixed $value): mixed
     {
-        if (is_string($value) && ! is_numeric($value) && preg_match('/^[\t\r]*[=+\-@]/', $value)) {
+        if (is_string($value) && ! is_numeric(trim($value)) && preg_match('/^[\s]*[=+\-@|]/', $value)) {
             return "'".$value;
         }
 

@@ -46,6 +46,7 @@ class DatabaseImport implements ToModel, WithBatchInserts, WithChunkReading, Wit
     public function __construct(
         private readonly ?string $orgCodeWajib = null,
         private readonly bool $enforceOrgScope = false,
+        private readonly bool $allowSensitiveColumns = true,
     ) {}
 
     private const ALIAS = [
@@ -114,6 +115,12 @@ class DatabaseImport implements ToModel, WithBatchInserts, WithChunkReading, Wit
 
         foreach (self::ALIAS as $kolom => $aliasList) {
             if ($kolom === 'Tanggal' || $kolom === 'NAMA_CUSTOMER') {
+                continue;
+            }
+
+            if (! $this->allowSensitiveColumns && in_array($kolom, SalesRecord::SENSITIVE_FINANCIAL_COLUMNS, true)) {
+                $data[$kolom] = '0';
+
                 continue;
             }
 

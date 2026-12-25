@@ -192,7 +192,7 @@ class SalesRecordController extends Controller
             $startDate = $endDate = today()->toDateString();
         }
 
-        $query = SalesRecord::onlyTrashed();
+        $query = SalesRecord::onlyTrashed()->forUser(Auth::user());
 
         if ($startDate) {
             $query->whereDate('deleted_at', '>=', $startDate);
