@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ExecuteSalesImport;
 use App\Exports\DatabaseExport;
 use App\Exports\DatabaseSummaryExport;
-use App\Imports\DatabaseImport;
 use App\Jobs\ProcessSalesImportJob;
 use App\Models\ActivityLog;
 use App\Models\ImportJob;
@@ -20,6 +20,8 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ExcelController extends Controller
 {
+    public function __construct(private readonly ExecuteSalesImport $executeSalesImport) {}
+
     public function import(Request $request): RedirectResponse
     {
         $request->validate([
@@ -44,7 +46,7 @@ class ExcelController extends Controller
         }
 
         if ($request->boolean('run_in_background')) {
-            $extension = $uploadedFile->getClientOriginalExtension() ?: 'xlsx';
+            $extension = $uploadedFile->extension() ?: 'xlsx';
             $storedPath = Storage::disk('local')->putFileAs(
                 'imports',
                 $uploadedFile,
@@ -73,70 +75,17 @@ class ExcelController extends Controller
             'file_hash' => $fileHash,
             'org_code' => $orgCode,
             'enforce_org_scope' => $enforceOrgScope,
-            'status' => ImportJob::STATUS_PROCESSING,
-            'started_at' => now(),
+            'status' => ImportJob::STATUS_PENDING,
         ]);
 
-        try {
-            $import = new DatabaseImport($orgCode, enforceOrgScope: $enforceOrgScope);
-            Excel::import($import, $uploadedFile);
+        $result = $this->executeSalesImport->execute(
+            $importJob,
+            $uploadedFile,
+            allowSensitiveColumns: $user->can('view-margin'),
+            isBackground: false,
+        );
 
-            if ($import->imported === 0) {
-                $pesanGagal = 'Import selesai tapi 0 baris berhasil masuk. ';
-                $pesanGagal .= $import->ditolakOrgCode > 0
-                    ? "Semua {$import->ditolakOrgCode} baris ditolak karena ORG_CODE-nya bukan cabang kamu ({$orgCode})."
-                    : 'Kemungkinan besar nama kolom header di baris pertama file Excel kamu beda dengan yang sistem kenali (Tanggal, ORG_CODE, NAMA_CUSTOMER, dst).';
-
-                $importJob->update([
-                    'status' => ImportJob::STATUS_FAILED,
-                    'skipped_rows' => $import->dilewati,
-                    'rejected_rows' => $import->ditolakOrgCode,
-                    'message' => $pesanGagal,
-                    'finished_at' => now(),
-                ]);
-
-                return redirect()->route('database')->with('error', $pesanGagal);
-            }
-
-            $pesan = "{$import->imported} baris data berhasil diimport";
-            if ($import->dilewati > 0) {
-                $pesan .= ", {$import->dilewati} baris dilewati (kosong/header gak dikenali)";
-            }
-            if ($import->ditolakOrgCode > 0) {
-                $pesan .= ", {$import->ditolakOrgCode} baris ditolak (ORG_CODE bukan cabang kamu)";
-            }
-            if ($import->tanggalTerawal && $import->tanggalTerakhir) {
-                $pesan .= ". Rentang tanggal: {$import->tanggalTerawal} s/d {$import->tanggalTerakhir}";
-            }
-
-            $importJob->update([
-                'status' => ImportJob::STATUS_COMPLETED,
-                'imported_rows' => $import->imported,
-                'skipped_rows' => $import->dilewati,
-                'rejected_rows' => $import->ditolakOrgCode,
-                'message' => $pesan,
-                'finished_at' => now(),
-            ]);
-
-            ActivityLog::record('imported', null, Auth::id(), $pesan);
-
-            return redirect()->route('database')->with('success', $pesan);
-        } catch (\Throwable $e) {
-            Log::error('Excel import failed', [
-                'user_id' => Auth::id(),
-                'import_job_id' => $importJob->id,
-                'message' => $e->getMessage(),
-                'exception' => $e,
-            ]);
-
-            $importJob->update([
-                'status' => ImportJob::STATUS_FAILED,
-                'message' => 'Gagal mengimport data. Pastikan format file Excel sesuai lalu coba lagi.',
-                'finished_at' => now(),
-            ]);
-
-            return redirect()->route('database')->with('error', 'Gagal mengimport data. Pastikan format file Excel sesuai lalu coba lagi.');
-        }
+        return redirect()->route('database')->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function latestImportStatus(): JsonResponse

@@ -52,6 +52,7 @@ COPY --from=frontend /app/public/build ./public/build
 
 RUN composer dump-autoload --optimize --no-dev \
     && php artisan package:discover --ansi \
+    && rm -f /usr/bin/composer \
     && mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs storage/app/public storage/app/private/imports \
     && chown -R www-data:www-data storage bootstrap/cache
 
@@ -64,5 +65,8 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr
 
 EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD php -r "exit(@file_get_contents('http://127.0.0.1:' . (getenv('PORT') ?: 80) . '/health') === 'ok' ? 0 : 1);"
 
 CMD ["/usr/local/bin/entrypoint.sh"]

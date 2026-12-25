@@ -21,10 +21,14 @@ document.addEventListener('submit', (e) => {
     // ke server, jadi kita gak mau kepalang nge-disable tombolnya.
     requestAnimationFrame(() => {
         if (!form.checkValidity || form.checkValidity()) {
-            btn.dataset.originalText = btn.innerHTML;
             btn.disabled = true;
             btn.classList.add('opacity-70', 'cursor-not-allowed');
-            btn.innerHTML = `<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> ${btn.dataset.loadingText}`;
+            const spinner = document.createElement('span');
+            spinner.innerHTML = '<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>';
+            btn.replaceChildren(
+                spinner.firstElementChild,
+                document.createTextNode(' ' + (btn.dataset.loadingText || ''))
+            );
         }
     });
 });

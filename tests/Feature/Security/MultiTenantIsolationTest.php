@@ -182,4 +182,40 @@ class MultiTenantIsolationTest extends TestCase
         $this->actingAs($admin)->get("/database/{$jkt->id}")->assertOk();
         $this->actingAs($admin)->get("/database/{$bdg->id}")->assertOk();
     }
+
+    public function test_non_admin_with_delete_permission_cannot_delete_or_restore_other_branch_records(): void
+    {
+        $this->travelToWorkingHours();
+
+        $supervisorJkt = $this->createKaryawan('JKT');
+        $supervisorJkt->givePermissionTo('delete-data');
+
+        $jktActive = SalesRecord::factory()->forOrg('JKT')->forCustomer('PT JKT Aktif')->create();
+        $bdgActive = SalesRecord::factory()->forOrg('BDG')->forCustomer('PT BDG Aktif')->create();
+        $jktDeleted = SalesRecord::factory()->forOrg('JKT')->forCustomer('PT JKT Trash')->deleted('salah_ketik', now()->subHour())->create();
+        $bdgDeleted = SalesRecord::factory()->forOrg('BDG')->forCustomer('PT BDG Trash')->deleted('salah_ketik', now()->subHour())->create();
+
+        // Trash listing only shows own branch
+        $this->actingAs($supervisorJkt)
+            ->get('/database/trash?show_all=1')
+            ->assertOk()
+            ->assertSee('PT JKT Trash')
+            ->assertDontSee('PT BDG Trash');
+
+        // Cannot delete or restore other branch
+        $this->actingAs($supervisorJkt)
+            ->post("/delete/{$bdgActive->id}", ['reason' => 'salah_ketik'])
+            ->assertForbidden();
+        $this->actingAs($supervisorJkt)
+            ->post("/database/{$bdgDeleted->id}/restore")
+            ->assertForbidden();
+
+        // Can delete and restore own branch
+        $this->actingAs($supervisorJkt)
+            ->post("/delete/{$jktActive->id}", ['reason' => 'salah_ketik'])
+            ->assertRedirect(route('database'));
+        $this->actingAs($supervisorJkt)
+            ->post("/database/{$jktDeleted->id}/restore")
+            ->assertRedirect(route('database.trash'));
+    }
 }

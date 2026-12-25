@@ -22,7 +22,8 @@ class AuthAndRbacTest extends TestCase
         $this->post('/sesi/login', [
             'email' => 'ADMIN@KISEL.TEST',
             'password' => 'Secret123',
-        ])->assertRedirect('/database');
+        ])->assertRedirect('/database')
+            ->assertSessionHas('success');
 
         $this->assertAuthenticatedAs($admin);
         $this->assertDatabaseHas('user_activity_logs', [

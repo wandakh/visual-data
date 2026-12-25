@@ -42,4 +42,11 @@ class ExampleTest extends TestCase
             'user_id' => $karyawan->id,
         ]);
     }
+
+    public function test_health_endpoint_returns_ok(): void
+    {
+        $this->get('/health')
+            ->assertOk()
+            ->assertSeeText('ok');
+    }
 }

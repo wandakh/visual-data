@@ -18,10 +18,12 @@
                 @enderror
             </div>
             <div class="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                <label class="flex cursor-pointer items-start gap-2">
-                    <input type="checkbox" name="run_in_background" value="1" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                    <span><strong>Jalankan di background (Queue)</strong> &mdash; disarankan untuk file besar (200k+ baris), membutuhkan <code>php artisan queue:work</code>.</span>
-                </label>
+                @if (config('queue.default') !== 'sync')
+                    <label class="flex cursor-pointer items-start gap-2">
+                        <input type="checkbox" name="run_in_background" value="1" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span><strong>Jalankan di background (Queue)</strong> &mdash; disarankan untuk file besar (200k+ baris), membutuhkan <code>php artisan queue:work</code>.</span>
+                    </label>
+                @endif
                 <label class="flex cursor-pointer items-start gap-2">
                     <input type="checkbox" name="allow_duplicate" value="1" class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                     <span>Izinkan import file duplikat (jika file identik pernah diimport sebelumnya).</span>

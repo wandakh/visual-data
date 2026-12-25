@@ -6,6 +6,7 @@ use App\Exports\DatabaseExport;
 use App\Exports\DatabaseSummaryExport;
 use App\Models\SalesRecord;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class MarginProtectionTest extends TestCase
@@ -213,6 +214,62 @@ class MarginProtectionTest extends TestCase
         $this->assertCount(6, $adminSummaryRow);
         $this->assertSame(-20000.0, $adminSummaryRow[4]);
         $this->assertSame(-15000.5, $adminSummaryRow[5]);
+    }
+
+    public function test_exports_sanitize_leading_whitespace_and_pipe_formulas(): void
+    {
+        $record = SalesRecord::factory()->forOrg('JKT')->withFinancials(100000, 120000, -20000, -15000.5)->create([
+            'NAMA_CUSTOMER' => ' =HYPERLINK("http://evil")',
+            'KODE_PRODUK' => "\n=1+1",
+            'KET_PROD' => '|calc',
+        ]);
+
+        $export = new DatabaseExport(SalesRecord::query()->whereKey($record->id), true);
+        $row = $export->map($export->query()->firstOrFail());
+
+        $this->assertSame("' =HYPERLINK(\"http://evil\")", $row[2]);
+        $this->assertSame("'\n=1+1", $row[3]);
+        $this->assertSame("'|calc", end($row));
+        $this->assertSame('-20000', $row[19]);
+    }
+
+    public function test_karyawan_excel_import_zeroes_sensitive_financial_columns_while_admin_preserves_them(): void
+    {
+        $this->travelToWorkingHours();
+
+        $karyawan = $this->createKaryawan('JKT');
+        $admin = $this->createAdmin();
+
+        $csv = implode("\n", [
+            'Tanggal,ORG_CODE,NAMA_CUSTOMER,KODE_PRODUK,HARGA_JUAL,HPP,TOTAL_HPP_INPPN,TOTAL_HPP_EXPPN,Margin_INPPN,Margin_EXPPN',
+            '2026-07-15,JKT,PT Karyawan CSV,PRD-1,200000,120000,133200,120000,66800,58000',
+        ]);
+
+        $staffFile = UploadedFile::fake()->createWithContent('staff.csv', $csv);
+        $this->actingAs($karyawan)
+            ->post('/database-import', ['excel_file' => $staffFile])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $staffRecord = SalesRecord::where('NAMA_CUSTOMER', 'PT Karyawan CSV')->firstOrFail();
+        foreach (SalesRecord::SENSITIVE_FINANCIAL_COLUMNS as $col) {
+            $this->assertSame('0', $staffRecord->{$col});
+        }
+
+        $adminCsv = implode("\n", [
+            'Tanggal,ORG_CODE,NAMA_CUSTOMER,KODE_PRODUK,HARGA_JUAL,HPP,TOTAL_HPP_INPPN,TOTAL_HPP_EXPPN,Margin_INPPN,Margin_EXPPN',
+            '2026-07-16,JKT,PT Admin CSV,PRD-2,200000,120000,133200,120000,66800,58000',
+        ]);
+        $adminFile = UploadedFile::fake()->createWithContent('admin.csv', $adminCsv);
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $adminFile])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        $adminRecord = SalesRecord::where('NAMA_CUSTOMER', 'PT Admin CSV')->firstOrFail();
+        $this->assertSame('120000', $adminRecord->HPP);
+        $this->assertSame('66800', $adminRecord->Margin_INPPN);
+        $this->assertSame('58000', $adminRecord->Margin_EXPPN);
     }
 
     public function test_invalid_export_type_redirects_with_error_flash(): void

@@ -26,8 +26,7 @@ class SalesRecordController extends Controller
     {
         $user = Auth::user();
 
-        $dropdown['NAMA_CUSTOMER'] = SalesRecord::forUser($user)
-            ->select('NAMA_CUSTOMER')->distinct()->orderBy('NAMA_CUSTOMER')->pluck('NAMA_CUSTOMER', 'NAMA_CUSTOMER');
+        $dropdown['NAMA_CUSTOMER'] = SalesRecord::customerOptions($user);
 
         $allowedPerPage = [5, 10, 20, 50, 100];
         $requestedPerPage = (int) $request->input('per_page', 10);
@@ -192,7 +191,7 @@ class SalesRecordController extends Controller
             $startDate = $endDate = today()->toDateString();
         }
 
-        $query = SalesRecord::onlyTrashed();
+        $query = SalesRecord::onlyTrashed()->forUser(Auth::user());
 
         if ($startDate) {
             $query->whereDate('deleted_at', '>=', $startDate);

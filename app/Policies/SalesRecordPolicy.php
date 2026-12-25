@@ -24,12 +24,12 @@ class SalesRecordPolicy
 
     public function delete(User $user, SalesRecord $record): bool
     {
-        return $user->can('delete-data');
+        return $user->can('delete-data') && $user->canAccessRecord($record);
     }
 
     public function restore(User $user, SalesRecord $record): bool
     {
-        return $user->can('delete-data');
+        return $user->can('delete-data') && $user->canAccessRecord($record);
     }
 
     public function viewMargin(User $user): bool
