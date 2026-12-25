@@ -49,6 +49,7 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/database-export', [ExcelController::class, 'export'])->name('database.export')->middleware('can:export-data');
         Route::post('/database-import', [ExcelController::class, 'import'])->name('database.import')->middleware('can:import-excel');
+        Route::get('/database-import/status', [ExcelController::class, 'latestImportStatus'])->name('database.import.status')->middleware('can:import-excel');
 
         Route::get('/activity-log', [ActivityLogController::class, 'index'])->name('activity-log')->middleware('can:view-activity-logs');
         Route::get('/user-activity-log', [UserActivityLogController::class, 'index'])->name('user-activity-log')->middleware('can:view-user-logs');
