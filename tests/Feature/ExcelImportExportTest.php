@@ -111,4 +111,30 @@ class ExcelImportExportTest extends TestCase
             ->assertOk()
             ->assertViewHas('data', fn ($paginator) => $paginator->perPage() === 50);
     }
+
+    public function test_import_parses_indonesian_dd_mm_yyyy_dates_correctly(): void
+    {
+        $admin = $this->createAdmin();
+        $csv = implode("\n", [
+            'Tanggal,ORG_CODE,NAMA_CUSTOMER,KODE_PRODUK,HARGA_JUAL',
+            '05/07/2026,JKT,PT Tanggal Indo,PRD-1,50000',
+            '25-12-2026,JKT,PT Tanggal Dash,PRD-2,60000',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('dates.csv', $csv);
+
+        $this->actingAs($admin)
+            ->post('/database-import', ['excel_file' => $file])
+            ->assertRedirect(route('database'))
+            ->assertSessionHas('success');
+
+        // 05/07/2026 = 5 Juli 2026 (bukan 7 Mei 2026)
+        $this->assertDatabaseHas('databases', [
+            'NAMA_CUSTOMER' => 'PT Tanggal Indo',
+            'Tanggal' => '2026-07-05',
+        ]);
+        $this->assertDatabaseHas('databases', [
+            'NAMA_CUSTOMER' => 'PT Tanggal Dash',
+            'Tanggal' => '2026-12-25',
+        ]);
+    }
 }

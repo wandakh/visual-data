@@ -138,6 +138,8 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
             return null;
         }
 
+        $mentah = trim($mentah);
+
         if (is_numeric($mentah)) {
             try {
                 return Date::excelToDateTimeObject((float) $mentah)->format('Y-m-d');
@@ -146,9 +148,27 @@ class DatabaseImport implements ToModel, WithHeadingRow, WithChunkReading, WithB
             }
         }
 
-        // Beberapa file Excel udah nyimpen tanggal sebagai teks (bukan serial
-        // number) dengan format kayak "2023-01-01 00:00:00" atau "01/01/2023"
-        // -> coba parse pakai Carbon, kalau gagal simpan apa adanya.
+        // Format ISO (YYYY-MM-DD atau YYYY-MM-DD HH:MM:SS)
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $mentah, $m)) {
+            return "{$m[1]}-{$m[2]}-{$m[3]}";
+        }
+
+        // Format tanggal Indonesia: DD/MM/YYYY atau DD-MM-YYYY (diprioritaskan
+        // di atas Carbon::parse yang default-nya menafsirkan MM/DD/YYYY).
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $mentah, $m)) {
+            $first = (int) $m[1];
+            $second = (int) $m[2];
+            $year = (int) $m[3];
+
+            if ($second >= 1 && $second <= 12 && checkdate($second, $first, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $second, $first);
+            }
+
+            if ($first >= 1 && $first <= 12 && checkdate($first, $second, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $first, $second);
+            }
+        }
+
         try {
             return \Carbon\Carbon::parse($mentah)->format('Y-m-d');
         } catch (\Throwable) {
