@@ -54,8 +54,7 @@ jobs:
       - name: Run automated test suite (SQLite)
         run: php artisan test
 
-      - name: Composer security audit (advisory)
-        continue-on-error: true
+      - name: Composer security audit
         run: composer audit --no-interaction
 
   mysql-tests:
