@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SalesRecord;
 use App\Models\User;
-use Illuminate\Http\Request;
+use App\Models\UserActivityLog;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
-
 class UserManagementController extends Controller
 {
-   public function index(): View
+    public function index(): View
     {
         // Ambil data user aktif (yang tidak di-soft delete)
         $activeUsers = User::withoutTrashed()
@@ -35,7 +36,7 @@ class UserManagementController extends Controller
 
     public function create(): View
     {
-        $orgCodes = \App\Models\SalesRecord::query()->select('ORG_CODE')->distinct()->orderBy('ORG_CODE')->pluck('ORG_CODE');
+        $orgCodes = SalesRecord::query()->select('ORG_CODE')->distinct()->orderBy('ORG_CODE')->pluck('ORG_CODE');
 
         return view('user-management.create', [
             'orgCodes' => $orgCodes,
@@ -46,23 +47,34 @@ class UserManagementController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'max:255', 'regex:/^[A-Z][a-zA-Z]*(\s[A-Z][a-zA-Z]*)*$/'],
+            'name' => ['required', 'string', 'max:255'],
             'email' => 'required|email|unique:users,email',
             'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
             'role' => 'required|in:admin,user',
             'org_code' => 'required_if:role,user|nullable|string|max:255',
         ]);
 
+        $orgCode = $validated['role'] === 'user' ? $validated['org_code'] : null;
+
         $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'org_code' => $validated['role'] === 'user' ? $validated['org_code'] : null,
+            'name' => trim($validated['name']),
+            'email' => strtolower(trim($validated['email'])),
+            'password' => $validated['password'],
+            'org_code' => $orgCode,
         ]);
 
         $user->assignRole($validated['role']);
 
-        return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dibuat sebagai " . ($validated['role'] === 'admin' ? 'Admin' : 'Karyawan'));
+        $roleLabel = $validated['role'] === 'admin' ? 'Admin' : 'Karyawan';
+        $orgInfo = $orgCode ? " (ORG_CODE: {$orgCode})" : '';
+
+        UserActivityLog::record(
+            'user_created',
+            Auth::id(),
+            Auth::user()->name . " membuat akun {$user->name} ({$user->email}) sebagai {$roleLabel}{$orgInfo}"
+        );
+
+        return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dibuat sebagai {$roleLabel}");
     }
 
     /**
@@ -75,7 +87,16 @@ class UserManagementController extends Controller
             'org_code' => $user->isAdmin() ? 'nullable|string|max:255' : 'required|string|max:255',
         ]);
 
-        $user->update(['org_code' => $user->isAdmin() ? ($validated['org_code'] ?? null) : $validated['org_code']]);
+        $oldOrg = $user->org_code ?? '-';
+        $newOrg = $user->isAdmin() ? ($validated['org_code'] ?? null) : $validated['org_code'];
+
+        $user->update(['org_code' => $newOrg]);
+
+        UserActivityLog::record(
+            'user_org_updated',
+            Auth::id(),
+            Auth::user()->name . " mengubah ORG_CODE {$user->name} dari {$oldOrg} ke " . ($newOrg ?? '-')
+        );
 
         return redirect()->route('user-management.index')->with('success', "ORG_CODE {$user->name} berhasil diupdate");
     }
@@ -92,6 +113,12 @@ class UserManagementController extends Controller
 
         $user->delete(); // soft delete
 
+        UserActivityLog::record(
+            'user_deactivated',
+            Auth::id(),
+            Auth::user()->name . " menonaktifkan akun {$user->name} ({$user->email})"
+        );
+
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil dinonaktifkan");
     }
 
@@ -99,6 +126,12 @@ class UserManagementController extends Controller
     {
         $user = User::onlyTrashed()->findOrFail($id);
         $user->restore();
+
+        UserActivityLog::record(
+            'user_reactivated',
+            Auth::id(),
+            Auth::user()->name . " mengaktifkan kembali akun {$user->name} ({$user->email})"
+        );
 
         return redirect()->route('user-management.index')->with('success', "Akun {$user->name} berhasil diaktifkan lagi");
     }

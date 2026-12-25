@@ -4,34 +4,34 @@ namespace App\Http\Controllers;
 
 use App\Models\OvertimeRequest;
 use App\Models\UserActivityLog;
-use Illuminate\Http\Request;
+use App\Services\AccessWindow;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class OvertimeController extends Controller
 {
+    public function __construct(private readonly AccessWindow $accessWindow)
+    {
+    }
+
     /**
      * Halaman yang muncul buat user biasa yang akses di luar jam kerja
-     * (07:00-18:00) dan belum punya akses lembur aktif.
+     * dan belum punya akses lembur aktif.
      */
     public function blocked(): View|RedirectResponse
     {
-        if (Auth::user()->hasRole('admin')) {
+        $user = Auth::user();
+
+        if ($this->accessWindow->canAccessNow($user)) {
             return redirect()->route('database');
         }
 
-        $sekarang = now();
-        $dalamJamKerja = $sekarang->between(
-            $sekarang->copy()->setTime(7, 0),
-            $sekarang->copy()->setTime(18, 0)
-        );
-
-        if ($dalamJamKerja || OvertimeRequest::activeFor(Auth::user())) {
-            return redirect()->route('database');
-        }
-
-        return view('overtime.blocked', ['title' => 'Di Luar Jam Kerja']);
+        return view('overtime.blocked', [
+            'title' => 'Di Luar Jam Kerja',
+            'workingHoursLabel' => $this->accessWindow->workingHoursLabel(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -42,17 +42,11 @@ class OvertimeController extends Controller
             return redirect()->route('database');
         }
 
-        $sekarang = now();
-        $dalamJamKerja = $sekarang->between(
-            $sekarang->copy()->setTime(7, 0),
-            $sekarang->copy()->setTime(18, 0)
-        );
-
-        if ($dalamJamKerja) {
-            return redirect()->route('database')->with('error', 'Saat ini masih dalam jam kerja (07:00–18:00), tidak perlu mengajukan akses lembur.');
+        if ($this->accessWindow->isWithinWorkingHours()) {
+            return redirect()->route('database')->with('error', "Saat ini masih dalam jam kerja ({$this->accessWindow->workingHoursLabel()}), tidak perlu mengajukan akses lembur.");
         }
 
-        if ($activeOvertime = OvertimeRequest::activeFor($user)) {
+        if ($activeOvertime = $this->accessWindow->activeOvertimeFor($user)) {
             return redirect()->route('database')->with('error', "Kamu masih memiliki akses lembur aktif sampai jam {$activeOvertime->granted_until->format('H:i')}.");
         }
 

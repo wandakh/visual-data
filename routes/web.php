@@ -2,13 +2,11 @@
 
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\SessionController;
-use App\Http\Controllers\DatabaseController;
 use App\Http\Controllers\DiagramController;
 use App\Http\Controllers\ExcelController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\TambahDataController;
-use App\Http\Controllers\UpdateController;
+use App\Http\Controllers\SalesRecordController;
 use App\Http\Controllers\UserActivityLogController;
 use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
@@ -21,7 +19,7 @@ use Illuminate\Support\Facades\Route;
 | /sesi/create). Akun sekarang cuma dibuat Admin lewat /kelola-user.
 */
 
-Route::middleware(['isLogin'])->group(function () {
+Route::middleware(['auth'])->group(function () {
     Route::post('/sesi/logout', [SessionController::class, 'logout'])->name('sesi.logout');
 
     Route::get('/lembur', [OvertimeController::class, 'blocked'])->name('overtime.blocked');
@@ -30,23 +28,23 @@ Route::middleware(['isLogin'])->group(function () {
     Route::middleware(['jamAkses'])->group(function () {
         Route::redirect('/', '/database');
 
-        Route::get('/database', [DatabaseController::class, 'index'])->name('database');
-        Route::get('/database/trash', [DatabaseController::class, 'trash'])->name('database.trash')->middleware('can:delete-data');
-        Route::post('/database/{id}/restore', [DatabaseController::class, 'restore'])->name('database.restore')->middleware('can:delete-data');
-        Route::get('/database/{id}', [DatabaseController::class, 'show'])->name('show');
+        Route::get('/database', [SalesRecordController::class, 'index'])->name('database');
+        Route::get('/database/trash', [SalesRecordController::class, 'trash'])->name('database.trash')->middleware('can:delete-data');
+        Route::post('/database/{id}/restore', [SalesRecordController::class, 'restore'])->whereNumber('id')->name('database.restore')->middleware('can:delete-data');
+        Route::get('/database/{record}', [SalesRecordController::class, 'show'])->whereNumber('record')->name('show');
 
-        Route::post('/delete/{id}', [DatabaseController::class, 'delete'])->name('delete')->middleware('can:delete-data');
+        Route::post('/delete/{id}', [SalesRecordController::class, 'destroy'])->whereNumber('id')->name('delete')->middleware('can:delete-data');
 
-        Route::get('/sales-record-options', [TambahDataController::class, 'optionsForCustomer'])->name('sales-record-options');
+        Route::get('/sales-record-options', [SalesRecordController::class, 'optionsForCustomer'])->name('sales-record-options');
 
         Route::middleware('can:create-data')->group(function () {
-            Route::get('/tambahdata', [TambahDataController::class, 'tampilkanCreateForm'])->name('tambahdata');
-            Route::post('/insertdata', [TambahDataController::class, 'insertdata'])->name('insertdata');
+            Route::get('/tambahdata', [SalesRecordController::class, 'create'])->name('tambahdata');
+            Route::post('/insertdata', [SalesRecordController::class, 'store'])->name('insertdata');
         });
 
         Route::middleware('can:edit-data')->group(function () {
-            Route::get('/tampilkandata/{id}', [UpdateController::class, 'tampilkandata'])->name('tampilkandata');
-            Route::post('/updatedata/{id}', [UpdateController::class, 'updatedata'])->name('updatedata');
+            Route::get('/tampilkandata/{record}', [SalesRecordController::class, 'edit'])->whereNumber('record')->name('tampilkandata');
+            Route::post('/updatedata/{record}', [SalesRecordController::class, 'update'])->whereNumber('record')->name('updatedata');
         });
 
         Route::get('/database-export', [ExcelController::class, 'export'])->name('database.export')->middleware('can:export-data');
@@ -71,7 +69,7 @@ Route::middleware(['isLogin'])->group(function () {
     });
 });
 
-Route::middleware(['isGuest'])->group(function () {
+Route::middleware(['guest'])->group(function () {
     Route::get('/sesi', [SessionController::class, 'index']);
     Route::post('/sesi/login', [SessionController::class, 'login'])->name('sesi.login')->middleware('throttle:login');
 });

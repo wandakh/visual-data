@@ -2,37 +2,28 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\OvertimeRequest;
+use App\Services\AccessWindow;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * User biasa cuma boleh akses web ini jam 07:00-18:00. Di luar jam itu,
- * kecuali lagi punya "akses lembur" yang masih berlaku, mereka diarahkan ke
- * halaman /lembur (bukan langsung di-logout paksa) — supaya tetap bisa
- * request akses lembur dari situ kalau memang perlu.
- *
- * Admin gak kena batasan ini sama sekali (akses 24 jam).
+ * User biasa cuma boleh akses web ini di jam operasional (config/access.php).
+ * Di luar jam itu, kecuali punya "akses lembur" aktif, mereka diarahkan ke
+ * halaman /lembur agar tetap bisa mengajukan akses lembur. Admin bebas 24 jam.
  */
 class RestrictAccessHours
 {
+    public function __construct(private readonly AccessWindow $accessWindow)
+    {
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = Auth::user();
 
-        if (!$user || $user->hasRole('admin')) {
-            return $next($request);
-        }
-
-        $sekarang = now();
-        $dalamJamKerja = $sekarang->between(
-            $sekarang->copy()->setTime(7, 0),
-            $sekarang->copy()->setTime(18, 0)
-        );
-
-        if ($dalamJamKerja || OvertimeRequest::activeFor($user)) {
+        if (!$user || $this->accessWindow->canAccessNow($user)) {
             return $next($request);
         }
 
